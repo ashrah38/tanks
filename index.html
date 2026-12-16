@@ -3,10 +3,46 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="A tank arena where everyone tries to hit Bond. Nobody does." />
     <title>Bond tank arena</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <canvas id="arena"></canvas>
+    <div class="app">
+      <header class="masthead">
+        <div class="masthead-text">
+          <h1 class="title">Bond</h1>
+          <p class="subtitle">He can’t be hit. Try anyway.</p>
+        </div>
+        <button type="button" class="btn btn-ghost" id="how-to">How to play</button>
+      </header>
+      <main class="layout">
+        <section class="stage" aria-label="Arena">
+          <div class="arena-box" id="arena-box">
+            <div class="arena-col" id="arena-col">
+              <div class="arena-frame" id="arena-frame">
+                <canvas id="arena" tabindex="-1" aria-label="Tank arena. Bond, a black tank, dodges every shot."></canvas>
+                <span class="speed-badge" id="speed-badge" hidden></span>
+              </div>
+              <div class="arena-hint">
+                <span class="hint-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span>
+                <span class="dot" aria-hidden="true">·</span>
+                <span>Mouse aim</span>
+                <span class="dot" aria-hidden="true">·</span>
+                <span>Click to fire</span>
+              </div>
+            </div>
+          </div>
+        </section>
+        <div id="sidebar"></div>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

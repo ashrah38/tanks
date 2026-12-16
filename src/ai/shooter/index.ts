@@ -1,18 +1,29 @@
-// Registry of shooter difficulties. PLACEHOLDER: all three use a trivial direct-aim brain
-// until the real implementations land.
-import type { Controller } from '../../controllers/types';
-import type { Tank, TankInput, World } from '../../sim/types';
-import { getBond } from '../../sim/world';
-import type { ShooterDifficulty, ShooterDifficultyInfo } from './types';
+// Registry of shooter difficulties. The UI lists these; Game calls create() once per shooter tank.
+import { DumbShooter } from './dumb';
+import { SmartShooter } from './smart';
+import { TacticalShooter } from './tactical';
+import type { ShooterDifficultyInfo } from './types';
 
-class PlaceholderShooter implements Controller {
-  update(world: World, self: Tank): TankInput {
-    const bond = getBond(world);
-    if (!bond) return { move: { x: 0, y: 0 }, aim: self.aim, fire: false };
-    return { move: { x: 0, y: 0 }, aim: Math.atan2(bond.pos.y - self.pos.y, bond.pos.x - self.pos.x), fire: true };
-  }
-}
+export const SHOOTER_DIFFICULTIES: ShooterDifficultyInfo[] = [
+  {
+    id: 'dumb',
+    label: 'Dumb',
+    description: 'Aims at where Bond is right now, wanders aimlessly and fires whenever it can.',
+    create: () => new DumbShooter(),
+  },
+  {
+    id: 'smart',
+    label: 'Smart',
+    description: 'Leads every shot to where Bond will be, keeps a steady range and never fires through a teammate.',
+    create: () => new SmartShooter(),
+  },
+  {
+    id: 'tactical',
+    label: 'Tactical',
+    description: 'Surrounds Bond for crossfire and fires coordinated volleys, each shot covering a different escape.',
+    create: () => new TacticalShooter(),
+  },
+];
 
-export const SHOOTER_DIFFICULTIES: ShooterDifficultyInfo[] = (['dumb', 'smart', 'tactical'] as ShooterDifficulty[]).map((id) => ({
-  id, label: id[0].toUpperCase() + id.slice(1), description: 'placeholder', create: () => new PlaceholderShooter(),
-}));
+export { DumbShooter, SmartShooter, TacticalShooter };
+export { solveIntercept, interceptAngle, leadShot } from './intercept';

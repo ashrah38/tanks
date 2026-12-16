@@ -111,19 +111,15 @@ export function step(world: World, inputs: ReadonlyMap<number, TankInput>, dt: n
     }
   }
 
-  // 2) movement from inputs
+  // 2) movement from inputs (velocity is finalized after collisions, below)
+  const before = new Map<number, Vec2>();
   for (const t of world.tanks) {
     if (!t.alive) continue;
+    before.set(t.id, t.pos);
     const input = inputs.get(t.id);
     const move = input ? clampLen(input.move, 1) : v();
-    t.vel = scale(move, TANK_SPEED);
-    t.pos = add(t.pos, scale(t.vel, dt));
+    t.pos = add(t.pos, scale(move, TANK_SPEED * dt));
     if (input) t.aim = input.aim;
-    // Hull turns smoothly toward travel direction (purely cosmetic).
-    if (len(t.vel) > 1) {
-      const target = Math.atan2(t.vel.y, t.vel.x);
-      t.heading += angleDiff(target, t.heading) * Math.min(1, dt * 12);
-    }
   }
 
   // 3) collisions: tank-tank (equal-mass push apart), then walls. Two passes settle stacks.
@@ -142,6 +138,19 @@ export function step(world: World, inputs: ReadonlyMap<number, TankInput>, dt: n
       }
     }
     for (const t of live) for (const w of world.arena.walls) t.pos = circleRectResolve(t.pos, TANK_RADIUS, w);
+  }
+
+  // Velocity = how far the tank ACTUALLY moved (a tank pushing into a wall reports ~0),
+  // so AIs that read vel to predict motion aren't fooled by blocked movement.
+  for (const t of world.tanks) {
+    const p0 = before.get(t.id);
+    if (!t.alive || !p0) continue;
+    t.vel = scale(sub(t.pos, p0), 1 / dt);
+    // Hull turns smoothly toward travel direction (purely cosmetic).
+    if (len(t.vel) > 1) {
+      const target = Math.atan2(t.vel.y, t.vel.x);
+      t.heading += angleDiff(target, t.heading) * Math.min(1, dt * 12);
+    }
   }
 
   // 4) firing (Bond never fires — that's the premise)

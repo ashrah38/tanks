@@ -15,8 +15,10 @@ const circling: Controller = {
 };
 const standing: Controller = { update: (): TankInput => ({ move: v(), aim: 0, fire: false }) };
 
-function play(difficulty: ShooterDifficulty, bondBrain: Controller, seconds: number, opts: { shooters?: number; seed?: number; withPlayer?: boolean } = {}) {
-  const game = new Game({ withPlayer: opts.withPlayer ?? false, shooterDifficulty: difficulty, shooterCount: opts.shooters ?? 3 }, opts.seed ?? 42);
+// Accuracy comparisons are calibrated at a 1s cooldown: with rapid fire, raw volume starts to
+// rival aim quality, which is not what these tests measure.
+function play(difficulty: ShooterDifficulty, bondBrain: Controller, seconds: number, opts: { shooters?: number; seed?: number; withPlayer?: boolean; fireCooldown?: number } = {}) {
+  const game = new Game({ withPlayer: opts.withPlayer ?? false, shooterDifficulty: difficulty, shooterCount: opts.shooters ?? 3, fireCooldown: opts.fireCooldown ?? 1.0 }, opts.seed ?? 42);
   const bond = getBond(game.world)!;
   game.controllers.set(bond.id, bondBrain);
   const n = ticks(seconds);

@@ -67,6 +67,7 @@ describe('firing rules', () => {
 
   it('respects the fire cooldown', () => {
     const w = emptyWorld();
+    w.config.fireCooldown = 1.0; // test the rule, independent of the game's default
     const p = place(w, 'player', v(200, 500));
     expect(countShots(w, p.id, ticks(1.0) - 2)).toBe(1); // first shot immediately, then must wait 1s
     expect(countShots(w, p.id, 4)).toBe(1); // ...and the second one comes right at ~1s

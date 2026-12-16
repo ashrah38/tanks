@@ -6,7 +6,7 @@ import { SHOOTER_DIFFICULTIES } from './ai/shooter';
 import type { ShooterDifficulty } from './ai/shooter/types';
 import { InputState, KeyboardMouseController } from './controllers/keyboardMouse';
 import type { Controller } from './controllers/types';
-import { ARENA_SIZE, DT, MAX_SHOOTERS } from './sim/constants';
+import { ARENA_SIZE, DEFAULT_FIRE_COOLDOWN, DT, MAX_SHOOTERS } from './sim/constants';
 import type { TankInput, World } from './sim/types';
 import { v } from './sim/vec';
 import { addTank, createWorld, getBond, removeTank, step } from './sim/world';
@@ -23,7 +23,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   bondStrategy: 'sampling',
   shooterDifficulty: 'smart',
   shooterCount: 3,
-  fireCooldown: 1.0,
+  fireCooldown: DEFAULT_FIRE_COOLDOWN,
   withPlayer: true,
 };
 

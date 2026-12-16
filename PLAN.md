@@ -6,7 +6,7 @@ is never hit. The game tracks the futility: shots fired, near misses, closest ca
 
 ## Decisions
 - Free movement; turret aims independently (mouse for the player).
-- Bullets: straight line, 2.5x tank speed, explode on walls. 1 shot/s per tank (adjustable).
+- Bullets: straight line, 2.5x tank speed, explode on walls. one shot every 0.3s per tank, up to 8 shooters.
 - Non-Bond tanks hit by a bullet explode and respawn after 3s. Friendly fire is on.
 - Empty arena for now; walls are a `Rect[]` so interior walls are a data change later.
 - Bond is 1.25x faster than other tanks (so a chaser can't pin him for a point-blank shot), otherwise pure skill. Two selectable dodge strategies sharing one strategic (positioning) layer:

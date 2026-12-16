@@ -27,7 +27,7 @@ const SECONDS = Number(arg('seconds', '120'));
 const SEEDS = Number(arg('seeds', '3'));
 const ONLY = arg('only', '');
 const STRAT = arg('strategy', '');
-const CDS = arg('cooldowns', '1,0.5').split(',').map(Number);
+const CDS = arg('cooldowns', '0.3,1').split(',').map(Number);
 const VERBOSE = args.includes('--verbose');
 /** --trace N: print Bond's position and distance to every tank, 4x a second, for the first N seconds. */
 const TRACE = Number(arg('trace', '0'));
@@ -160,10 +160,6 @@ const ALL_SCENARIOS: Scenario[] = [
   { name: 'tact3', shooters: 3, rushers: 0, real: 'tactical' },
   { name: 'tact5', shooters: 5, rushers: 0, real: 'tactical' },
   { name: 'tact8', shooters: 8, rushers: 0, real: 'tactical' },
-  { name: 'tact12', shooters: 12, rushers: 0, real: 'tactical' },
-  { name: 'tact16', shooters: 16, rushers: 0, real: 'tactical' },
-  { name: 'smart12', shooters: 12, rushers: 0, real: 'smart' },
-  { name: 'smart16', shooters: 16, rushers: 0, real: 'smart' },
   { name: 'tact8r', shooters: 8, rushers: 1, real: 'tactical' }, // 7 tactical + 1 bench rusher
 ];
 const SCENARIOS = ALL_SCENARIOS.filter((s) => !ONLY || ONLY.split(',').includes(s.name));

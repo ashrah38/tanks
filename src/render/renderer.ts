@@ -147,7 +147,6 @@ export class Renderer {
           const bond = world.tanks.find((t) => t.kind === 'bond');
           if (!bond) break;
           const tr = this.bullets.get(e.bulletId);
-          this.fx.label(bond.pos.x, bond.pos.y, `${e.gap.toFixed(1)}px`);
           if (tr) {
             // Which way was the bullet travelling past him? That decides the sweep direction.
             const along = Math.atan2(tr.vy, tr.vx);

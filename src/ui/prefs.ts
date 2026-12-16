@@ -14,16 +14,11 @@ export interface Prefs {
   bondStrategy: string;
   shooterDifficulty: ShooterDifficulty;
   shooterCount: number;
-  fireCooldown: number;
-  speed: Speed;
   debug: boolean;
 }
 
 const KEY = 'bond-arena:prefs';
 const INTRO_KEY = 'bond-arena:intro-seen';
-
-export const COOLDOWN_MIN = 0.3;
-export const COOLDOWN_MAX = 2.0;
 
 export function loadPrefs(): Prefs {
   let raw: Partial<Prefs> = {};
@@ -38,8 +33,6 @@ export function loadPrefs(): Prefs {
     bondStrategy: BOND_STRATEGIES.some((s) => s.id === raw.bondStrategy) ? raw.bondStrategy! : (BOND_STRATEGIES[0]?.id ?? DEFAULT_SETTINGS.bondStrategy),
     shooterDifficulty: SHOOTER_DIFFICULTIES.some((d) => d.id === raw.shooterDifficulty) ? raw.shooterDifficulty! : DEFAULT_SETTINGS.shooterDifficulty,
     shooterCount: Math.round(num(raw.shooterCount, 0, MAX_SHOOTERS, DEFAULT_SETTINGS.shooterCount)),
-    fireCooldown: Math.round(num(raw.fireCooldown, COOLDOWN_MIN, COOLDOWN_MAX, DEFAULT_SETTINGS.fireCooldown) * 10) / 10,
-    speed: (SPEEDS as readonly number[]).includes(raw.speed as number) ? (raw.speed as Speed) : 1,
     debug: raw.debug === true,
   };
 }

@@ -14,10 +14,10 @@ const game = new Game({
   bondStrategy: prefs.bondStrategy,
   shooterDifficulty: prefs.shooterDifficulty,
   shooterCount: prefs.shooterCount,
-  fireCooldown: prefs.fireCooldown,
 });
 
-const state = { paused: false, speed: prefs.speed as Speed, debug: prefs.debug };
+// Speed isn't persisted: with no on-screen control, a remembered slow-mo would confuse.
+const state = { paused: false, speed: 1 as Speed, debug: prefs.debug };
 
 // ---------- DOM ----------
 const canvas = document.getElementById('arena') as HTMLCanvasElement;
@@ -42,7 +42,6 @@ frame.append(pauseOverlay);
 resumeBtn.addEventListener('click', () => setPaused(false));
 
 const persist = () => {
-  prefs.speed = state.speed;
   prefs.debug = state.debug;
   savePrefs(prefs);
 };
@@ -57,10 +56,8 @@ function setPaused(p: boolean) {
 }
 function setSpeed(s: Speed) {
   state.speed = s;
-  hud.setSpeed(s);
   speedBadge.hidden = s === 1;
   speedBadge.textContent = `Slow motion · ${s}x`;
-  persist();
 }
 function setDebug(on: boolean) {
   state.debug = on;
@@ -76,11 +73,7 @@ const actions: HudActions = {
   setStrategy(id) { game.setBondStrategy(id); prefs.bondStrategy = id; persist(); },
   setDifficulty(d) { game.setShooterDifficulty(d); prefs.shooterDifficulty = d; persist(); },
   setShooterCount(n) { game.setShooterCount(n); prefs.shooterCount = game.settings.shooterCount; persist(); },
-  setFireCooldown(s) { game.setFireCooldown(s); prefs.fireCooldown = s; persist(); },
   setDebug,
-  setSpeed,
-  togglePause: () => setPaused(!state.paused),
-  reset,
 };
 
 const hud = new Hud(prefs, actions);

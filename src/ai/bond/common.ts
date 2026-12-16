@@ -3,14 +3,14 @@
 // ─── The one number that matters: how close can a gun be before a shot is undodgeable? ───
 //
 // Look at a bullet from the BULLET's point of view (its rest frame). Bond then moves with
-// velocity (v_bond - u), where u is the bullet velocity (|u| = 400, |v_bond| <= 160).
-// The set of reachable relative velocities is a disk of radius 160 centred at -u. The
+// velocity (v_bond - u), where u is the bullet velocity (|u| = 400, |v_bond| <= 200,
+// Bond's 1.25x speed). The reachable relative velocities form a disk of radius 200 at -u. The
 // steepest angle Bond can make with the bullet's line is where a ray from the origin is
-// tangent to that disk:   sin(theta_max) = TANK_SPEED / BULLET_SPEED = 1 / 2.5.
+// tangent to that disk:   sin(theta_max) = BOND_SPEED / BULLET_SPEED = 200 / 400 = 0.5.
 // Starting on the bullet's line at distance D, Bond's closest approach is D * sin(theta),
 // so to keep the gap >= HIT_RADIUS (tank 18 + bullet 4 = 22) Bond needs
 //
-//      D  >=  HIT_RADIUS * BULLET_SPEED / TANK_SPEED  =  22 * 2.5  =  55 units
+//      D  >=  HIT_RADIUS * BULLET_SPEED / BOND_SPEED  =  22 * 400 / 200  =  44 units
 //
 // ...measured from where the bullet IS when Bond starts reacting. Two more effects:
 //  * Latency: controllers run BEFORE step(), so a bullet fired this tick is first seen
@@ -28,7 +28,7 @@
 //   * evalPath(): closest approach between a Path and every bullet, in closed form.
 
 import {
-  BARREL_LENGTH, BULLET_RADIUS, BULLET_SPEED, DT, TANK_RADIUS, TANK_SPEED,
+  BARREL_LENGTH, BULLET_RADIUS, BOND_SPEED, BULLET_SPEED, DT, TANK_RADIUS, TANK_SPEED,
 } from '../../sim/constants';
 import { bulletWallImpact } from '../../sim/physics';
 import type { Tank, World } from '../../sim/types';
@@ -37,13 +37,13 @@ export const HIT_RADIUS = TANK_RADIUS + BULLET_RADIUS; // 22: centre distance at
 /**
  * Extra clearance we demand from every bullet. The sim checks Bond's END-of-tick position
  * against the bullet's swept segment, while we model Bond continuously: that's up to one
- * tick of Bond motion (160/60 ≈ 2.7) of error, plus float noise.
+ * tick of Bond motion (200/60 ≈ 3.3) of error, plus float noise.
  */
 export const SAFETY_MARGIN = 4;
 /** Distance a bullet must be (at reaction time) for a perfect sidestep to work. See header. */
-export const DODGE_DISTANCE = ((HIT_RADIUS + SAFETY_MARGIN) * BULLET_SPEED) / TANK_SPEED; // 65
-/** Centre-to-centre radius inside which a ready gun is (nearly) a guaranteed hit. ≈ 110. */
-export const DANGER_RADIUS = DODGE_DISTANCE + BULLET_SPEED * DT + BARREL_LENGTH + 2 * TANK_SPEED * DT + 8;
+export const DODGE_DISTANCE = ((HIT_RADIUS + SAFETY_MARGIN) * BULLET_SPEED) / BOND_SPEED; // 52
+/** Centre-to-centre radius inside which a ready gun is (nearly) a guaranteed hit. ≈ 99 at 1.25x Bond speed. */
+export const DANGER_RADIUS = DODGE_DISTANCE + BULLET_SPEED * DT + BARREL_LENGTH + (TANK_SPEED + BOND_SPEED) * DT + 8;
 /** Tanks touch at this centre distance. */
 export const TOUCH_RADIUS = TANK_RADIUS * 2;
 
@@ -72,7 +72,7 @@ export class BulletTracks {
    */
   update(world: World, bond: Tank, horizon: number): void {
     this.n = 0;
-    const reach = HIT_RADIUS + SAFETY_MARGIN + TANK_SPEED * horizon + 4;
+    const reach = HIT_RADIUS + SAFETY_MARGIN + BOND_SPEED * horizon + 4;
     for (const b of world.bullets) {
       if (!b.alive || b.owner === bond.id) continue;
       const tEnd = bulletWallImpact(world, b).t;

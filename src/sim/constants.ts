@@ -8,6 +8,13 @@ export const WALL_THICKNESS = 28; // walls sit just outside the interior
 
 export const TANK_RADIUS = 18; // circle hitbox
 export const TANK_SPEED = 160; // units / second
+/**
+ * Bond is a touch faster than everyone else. With equal speeds a pure-pursuit chaser can
+ * always close the gap in a bounded arena (every turn Bond makes costs him distance), then
+ * fire point-blank: undodgeable. 25% extra speed lets him keep his distance (see the kiting notes in ai/bond/strategic.ts).
+ */
+export const BOND_SPEED_MULT = 1.25;
+export const BOND_SPEED = TANK_SPEED * BOND_SPEED_MULT;
 export const BULLET_SPEED_MULT = 2.5; // bullets move 2.5x tank speed
 export const BULLET_SPEED = TANK_SPEED * BULLET_SPEED_MULT;
 export const BULLET_RADIUS = 4;
@@ -21,3 +28,6 @@ export const MAX_SHOOTERS = 8;
 
 /** A bullet passing within this gap (edge to edge) of Bond counts as a near miss: one tank-width. */
 export const NEAR_MISS_GAP = TANK_RADIUS * 2;
+
+/** Top speed for a tank of a given kind. */
+export const maxSpeed = (kind: 'player' | 'shooter' | 'bond'): number => (kind === 'bond' ? BOND_SPEED : TANK_SPEED);

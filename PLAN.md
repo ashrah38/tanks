@@ -9,7 +9,7 @@ is never hit. The game tracks the futility: shots fired, near misses, closest ca
 - Bullets: straight line, 2.5x tank speed, explode on walls. 1 shot/s per tank (adjustable).
 - Non-Bond tanks hit by a bullet explode and respawn after 3s. Friendly fire is on.
 - Empty arena for now; walls are a `Rect[]` so interior walls are a data change later.
-- Bond is pure skill. Two selectable dodge strategies sharing one strategic (positioning) layer:
+- Bond is 1.25x faster than other tanks (so a chaser can't pin him for a point-blank shot), otherwise pure skill. Two selectable dodge strategies sharing one strategic (positioning) layer:
   - **Sampling**: try candidate velocities, forward-simulate ~1s against every bullet, score.
   - **Velocity obstacles**: each bullet forbids a cone of velocities; pick the allowed one nearest the preferred.
 - Shooter AI difficulty: Dumb (direct aim), Smart (intercept / lead), Tactical (lead + spread + flanking).

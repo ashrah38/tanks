@@ -29,6 +29,8 @@ const ONLY = arg('only', '');
 const STRAT = arg('strategy', '');
 const CDS = arg('cooldowns', '1,0.5').split(',').map(Number);
 const VERBOSE = args.includes('--verbose');
+/** --trace N: print Bond's position and distance to every tank, 4x a second, for the first N seconds. */
+const TRACE = Number(arg('trace', '0'));
 
 // ───────────── adversary helpers ─────────────
 function mulberry(seed: number) {
@@ -195,6 +197,11 @@ function run(strategy: string, sc: Scenario, cooldown: number, seed: number): Re
   const steps = Math.round(SECONDS / DT);
   for (let i = 0; i < steps; i++) {
     game.stepOnce();
+    if (TRACE && game.world.time <= TRACE && i % 15 === 0) {
+      const others = game.world.tanks.filter((t) => t.kind !== 'bond')
+        .map((t) => `${game.controllers.get(t.id)?.constructor.name ?? '?'}:${t.alive ? Math.hypot(t.pos.x - bond.pos.x, t.pos.y - bond.pos.y).toFixed(0) : 'dead'}`);
+      console.log(`  t=${game.world.time.toFixed(2)} bond=(${bond.pos.x.toFixed(0)},${bond.pos.y.toFixed(0)}) v=${Math.hypot(bond.vel.x, bond.vel.y).toFixed(0)} ${others.join(' ')}`);
+    }
     for (const b of game.world.bullets) {
       if (!birth.has(b.id)) {
         const owner = game.world.tanks.find((t) => t.id === b.owner)!;

@@ -32,7 +32,7 @@
 // so "imagine the future" is exact for bullets already in flight. The only unknowns are
 // bullets not fired yet; the latent-gun term and the strategic layer handle those.
 
-import { DT, TANK_SPEED } from '../../sim/constants';
+import { DT, BOND_SPEED } from '../../sim/constants';
 import type { Tank, World } from '../../sim/types';
 import { v, type Vec2 } from '../../sim/vec';
 import {
@@ -118,8 +118,8 @@ export class SamplingStrategy implements DodgeStrategy {
       if (pathEval.tHit < HORIZON) anyHit = true;
 
       // ---- soft costs (independent of bullets in flight) ----
-      let soft = 1.5 * Math.hypot(vx - preferred.x, vy - preferred.y) / TANK_SPEED;
-      soft += 0.3 * Math.hypot(vx - this.lastVx, vy - this.lastVy) / TANK_SPEED;
+      let soft = 1.5 * Math.hypot(vx - preferred.x, vy - preferred.y) / BOND_SPEED;
+      soft += 0.3 * Math.hypot(vx - this.lastVx, vy - this.lastVy) / BOND_SPEED;
       for (let i = 0; i < guns.n; i++) {
         // Latent threat: where will Bond be relative to this gun once it can fire again?
         const r = guns.ready[i];
@@ -188,14 +188,14 @@ export class SamplingStrategy implements DodgeStrategy {
     if (pm > 1) {
       const a0 = Math.atan2(pref.y, pref.x);
       for (const off of PREF_OFFSETS) {
-        this.cvx[n] = Math.cos(a0 + off) * TANK_SPEED; this.cvy[n] = Math.sin(a0 + off) * TANK_SPEED; n++;
+        this.cvx[n] = Math.cos(a0 + off) * BOND_SPEED; this.cvy[n] = Math.sin(a0 + off) * BOND_SPEED; n++;
       }
-      if (pm < TANK_SPEED - 1) { this.cvx[n] = pref.x; this.cvy[n] = pref.y; n++; }
+      if (pm < BOND_SPEED - 1) { this.cvx[n] = pref.x; this.cvy[n] = pref.y; n++; }
     }
     for (let k = 0; k < RING_DIRS; k++) {
       const a = (k / RING_DIRS) * Math.PI * 2 + 0.07; // small offset so the ring isn't axis-aligned
       for (const s of RING_SPEEDS) {
-        this.cvx[n] = Math.cos(a) * TANK_SPEED * s; this.cvy[n] = Math.sin(a) * TANK_SPEED * s; n++;
+        this.cvx[n] = Math.cos(a) * BOND_SPEED * s; this.cvy[n] = Math.sin(a) * BOND_SPEED * s; n++;
       }
     }
     this.cvx[n] = 0; this.cvy[n] = 0; n++;
@@ -227,7 +227,7 @@ export class SamplingStrategy implements DodgeStrategy {
         let vx = 0, vy = 0;
         if (k < CONT_DIRS) {
           const a = (k / CONT_DIRS) * Math.PI * 2;
-          vx = Math.cos(a) * TANK_SPEED; vy = Math.sin(a) * TANK_SPEED;
+          vx = Math.cos(a) * BOND_SPEED; vy = Math.sin(a) * BOND_SPEED;
         }
         path2.clear();
         path2.extend(world, pos.x, pos.y, vx, vy, ts, HORIZON);

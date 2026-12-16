@@ -14,7 +14,7 @@
 //  * Safety: never fire near teammates or the player, and get out of other
 //    shooters' (and the player's) lines of fire.
 
-import { TANK_SPEED } from '../../sim/constants';
+import { BOND_SPEED } from '../../sim/constants';
 import type { Tank, World } from '../../sim/types';
 import { add, angleDiff, angleOf, fromAngle, len, norm, perp, scale, sub, v, type Vec2 } from '../../sim/vec';
 import { getBond } from '../../sim/world';
@@ -363,7 +363,7 @@ export function assumedVelocity(h: Hypothesis, bond: Tank, shooter: Tank, drift:
     case 'left':
     case 'right': {
       const side = perp(norm(sub(bond.pos, shooter.pos)));
-      return scale(side, (h === 'left' ? 1 : -1) * TANK_SPEED);
+      return scale(side, (h === 'left' ? 1 : -1) * BOND_SPEED);
     }
   }
 }

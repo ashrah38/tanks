@@ -1,6 +1,6 @@
 // Strategic layer: WHERE would Bond like to be? (Bullets in flight are the strategies' job.)
 //
-// Dodging only works from far enough away (see DANGER_RADIUS in common.ts: ≈110 units
+// Dodging only works from far enough away (see DANGER_RADIUS in common.ts: ≈100 units
 // centre-to-centre). A gun closer than that, with its cooldown about to expire, is a hit
 // waiting to happen; no reflexes can save Bond. So Bond positions proactively. Every tick
 // he scores 16 directions (plus standing still) and heads for the cheapest. A direction's
@@ -32,10 +32,19 @@
 //      his planned dodge. Being within two tank-widths of anyone costs extra.
 //    * Open space. A faint 1/d push away from everybody.
 //
+// 3. Kiting (see kiteDirection). Bond is 25% faster than everyone, so he can never be
+//    caught... unless he runs into a wall, which in a 1000-unit arena happens within 4s of
+//    any straight-line escape. So against a tank that's closing in, Bond prefers to ORBIT
+//    the arena centre, heading away from the chaser. Classic pursuit result: a slower pure-
+//    pursuit chaser (speed ratio k < 1) following a target on a circle of radius R settles
+//    onto an inner circle, trailing by about R·√(1−k²) — for k = 1/1.25 and R ≈ 350 that's
+//    ~210 units. A chaser that LEADS (cuts inside) gets closer, so the kite also pushes
+//    straight away from it and starts early (KITE_RANGE).
+//
 // The winning direction is low-pass filtered (with a little hysteresis) so Bond doesn't
 // twitch between near-equal options.
 
-import { TANK_RADIUS, TANK_SPEED } from '../../sim/constants';
+import { BOND_SPEED, TANK_RADIUS, TANK_SPEED } from '../../sim/constants';
 import type { Tank, World } from '../../sim/types';
 import { v, type Vec2 } from '../../sim/vec';
 import { COLORS, DANGER_RADIUS, GunTracks, Path, TOUCH_RADIUS, arrow } from './common';
@@ -59,8 +68,12 @@ const CROSS_W = 0.5; // crossfire
 const WALL_W = 25; // per wall, within WALL_MARGIN
 const WALL_MARGIN = 150;
 const BOWL_W = 15; // round "stay central" bowl
-const CENTER_FREE = 0.55; // fraction of the half-size where the bowl is flat
+const CENTER_FREE = 0.7; // fraction of the half-size where the bowl is flat
 const HYST = 0.6; // cost of reversing direction (hysteresis)
+// kiting
+const KITE_W = 30; // cost of moving opposite to the kite direction, at full weight
+const KITE_RANGE = 800; // chasers farther than this are ignored
+const KITE_AWAY = 0.3; // blend: this much "directly away", the rest "around the centre"
 
 /** 0..1: how soon a gun can fire. 1 = now (or within 0.15s), fading to a floor at 1.2s+. */
 export function urgency(readySec: number): number {
@@ -83,6 +96,46 @@ export class DefaultStrategicLayer implements StrategicLayer {
   private cs = new Float64Array(16);
   private selfX = 0;
   private selfY = 0;
+  private orbitSign = 1;
+  private kiteX = 0;
+  private kiteY = 0;
+  private kiteW = 0;
+
+  /**
+   * Which way to run from tanks that are closing in, and how urgently (0..1).
+   * Returns weight 0 when nobody is chasing.
+   */
+  private kiteDirection(world: World, self: Tank): void {
+    const g = this.guns;
+    let ax = 0, ay = 0, wSum = 0, wMax = 0;
+    for (let i = 0; i < g.n; i++) {
+      const ex = self.pos.x - g.x[i], ey = self.pos.y - g.y[i];
+      const d = Math.hypot(ex, ey) || 1e-6;
+      if (d > KITE_RANGE) continue;
+      // Closing speed toward Bond. Anyone very close counts regardless (they could start).
+      const closing = (g.vx[i] * ex + g.vy[i] * ey) / d;
+      if (closing < 0.35 * TANK_SPEED && d > DANGER_RADIUS * 1.8) continue;
+      const w = Math.min(1, (KITE_RANGE - d) / (KITE_RANGE - DANGER_RADIUS));
+      ax += (ex / d) * w; ay += (ey / d) * w; wSum += w;
+      if (w > wMax) wMax = w;
+    }
+    this.kiteW = wMax;
+    if (wSum === 0) { this.kiteX = this.kiteY = 0; return; }
+    const al = Math.hypot(ax, ay) || 1e-6;
+    ax /= al; ay /= al;
+    // Tangent around the arena centre; pick the orbit sense that agrees with "away",
+    // with hysteresis so Bond doesn't flip direction every time the chaser wobbles.
+    const half = world.arena.size / 2;
+    const rx = self.pos.x - half, ry = self.pos.y - half;
+    const rl = Math.hypot(rx, ry);
+    let tx = rl > 1 ? -ry / rl : -ay, ty = rl > 1 ? rx / rl : ax;
+    const agree = tx * ax + ty * ay;
+    if (agree * this.orbitSign < -0.35) this.orbitSign = -this.orbitSign;
+    tx *= this.orbitSign; ty *= this.orbitSign;
+    const kx = KITE_AWAY * ax + (1 - KITE_AWAY) * tx, ky = KITE_AWAY * ay + (1 - KITE_AWAY) * ty;
+    const kl = Math.hypot(kx, ky) || 1e-6;
+    this.kiteX = kx / kl; this.kiteY = ky / kl;
+  }
 
   preferredVelocity(world: World, self: Tank): Vec2 {
     const g = this.guns;
@@ -91,20 +144,23 @@ export class DefaultStrategicLayer implements StrategicLayer {
     this.selfX = self.pos.x; this.selfY = self.pos.y;
     const size = world.arena.size;
     const lo = TANK_RADIUS + 1, hi = size - TANK_RADIUS - 1;
+    this.kiteDirection(world, self);
 
     let bestK = DIRS, bestCost = Infinity, stayCost = 0;
     for (let k = 0; k <= DIRS; k++) {
       // k === DIRS is "stand still"
       const a = (k / DIRS) * Math.PI * 2;
       const dx = k === DIRS ? 0 : Math.cos(a), dy = k === DIRS ? 0 : Math.sin(a);
-      let c = this.timeToDangerCost(world, self, dx * TANK_SPEED, dy * TANK_SPEED);
+      let c = this.timeToDangerCost(world, self, dx * BOND_SPEED, dy * BOND_SPEED);
       for (let li = 0; li < LOOKAHEADS.length; li++) {
         const la = LOOKAHEADS[li];
-        let px = self.pos.x + dx * TANK_SPEED * la, py = self.pos.y + dy * TANK_SPEED * la;
+        let px = self.pos.x + dx * BOND_SPEED * la, py = self.pos.y + dy * BOND_SPEED * la;
         px = px < lo ? lo : px > hi ? hi : px;
         py = py < lo ? lo : py > hi ? hi : py;
         c += LOOKAHEAD_W[li] * this.spotCost(world, px, py, la);
       }
+      // kiting: against a chaser, prefer running around the arena, away from it
+      if (this.kiteW > 0) c += KITE_W * this.kiteW * (1 - (dx * this.kiteX + dy * this.kiteY)) * 0.5;
       // hysteresis: changing direction costs a little
       if (k < DIRS && (this.dirX !== 0 || this.dirY !== 0)) c += HYST * (1 - (dx * this.dirX + dy * this.dirY)) * 0.5;
       this.costs[k] = c;
@@ -125,7 +181,7 @@ export class DefaultStrategicLayer implements StrategicLayer {
     if (m < 0.05) { this.lastPreferred = v(); return this.lastPreferred; }
     // Full speed when the improvement is clear; slower when it's marginal.
     const gain = stayCost - bestCost;
-    const speed = TANK_SPEED * Math.min(1, 0.35 + gain * 2);
+    const speed = BOND_SPEED * Math.min(1, 0.35 + gain * 2);
     this.lastPreferred = v((this.dirX / m) * speed, (this.dirY / m) * speed);
     return this.lastPreferred;
   }
@@ -264,6 +320,8 @@ export class DefaultStrategicLayer implements StrategicLayer {
       ctx.setLineDash([]);
       ctx.lineWidth = 1.5;
     }
+    // kite direction (only while someone is chasing)
+    if (this.kiteW > 0) arrow(ctx, self.pos.x, self.pos.y, this.kiteX * 60 * this.kiteW, this.kiteY * 60 * this.kiteW, COLORS.warn, 1.5);
     // preferred velocity (where Bond WANTS to go), 0.5s worth
     const p = this.lastPreferred;
     ctx.setLineDash([4, 4]);

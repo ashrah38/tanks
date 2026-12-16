@@ -4,7 +4,7 @@
 
 import {
   ARENA_SIZE, BARREL_LENGTH, BULLET_RADIUS, BULLET_SPEED, DEFAULT_FIRE_COOLDOWN,
-  NEAR_MISS_GAP, RESPAWN_TIME, SPAWN_PROTECTION, TANK_RADIUS, TANK_SPEED, WALL_THICKNESS,
+  NEAR_MISS_GAP, RESPAWN_TIME, maxSpeed, SPAWN_PROTECTION, TANK_RADIUS, TANK_SPEED, WALL_THICKNESS,
 } from './constants';
 import { circleRectResolve, segmentRectHit } from './physics';
 import type { Bullet, Rect, Tank, TankInput, TankKind, World } from './types';
@@ -118,7 +118,7 @@ export function step(world: World, inputs: ReadonlyMap<number, TankInput>, dt: n
     before.set(t.id, t.pos);
     const input = inputs.get(t.id);
     const move = input ? clampLen(input.move, 1) : v();
-    t.pos = add(t.pos, scale(move, TANK_SPEED * dt));
+    t.pos = add(t.pos, scale(move, maxSpeed(t.kind) * dt));
     if (input) t.aim = input.aim;
   }
 

@@ -6,7 +6,7 @@
 // Bond never fires. His turret tracks whichever gun is the most dangerous right now
 // (close and nearly reloaded): purely cosmetic, but it shows what he's worried about.
 import type { Controller } from '../../controllers/types';
-import { DT, TANK_SPEED } from '../../sim/constants';
+import { DT, BOND_SPEED } from '../../sim/constants';
 import type { Tank, TankInput, World } from '../../sim/types';
 import { angleDiff, clampLen, scale } from '../../sim/vec';
 import { SamplingStrategy } from './sampling';
@@ -39,8 +39,8 @@ export class BondController implements Controller {
 
   update(world: World, self: Tank, dt: number = DT): TankInput {
     const preferred = this.strategic.preferredVelocity(world, self);
-    const vel = clampLen(this.strategy.chooseVelocity(world, self, preferred), TANK_SPEED);
-    return { move: scale(vel, 1 / TANK_SPEED), aim: this.turretAim(world, self, dt), fire: false };
+    const vel = clampLen(this.strategy.chooseVelocity(world, self, preferred), BOND_SPEED);
+    return { move: scale(vel, 1 / BOND_SPEED), aim: this.turretAim(world, self, dt), fire: false };
   }
 
   /** Turn the turret smoothly toward the most dangerous gun (closest, soonest to reload). */

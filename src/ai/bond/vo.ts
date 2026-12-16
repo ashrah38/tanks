@@ -8,7 +8,7 @@
 //     and half-angle asin(R / |c|).
 //   * Shift that cone by u and you have the VELOCITY OBSTACLE: the set of Bond velocities
 //     that eventually collide. Its apex sits at the bullet's velocity (400 units/s away:
-//     far outside Bond's speed disk), so only a slice of it cuts through the 160-disk.
+//     far outside Bond's speed disk), so only a slice of it cuts through the 200-disk.
 //
 // Why TRUNCATED? An untruncated VO forbids velocities that would collide in a minute, but
 // a bullet dies at the wall, and Bond re-plans 60 times a second. Collisions that happen
@@ -34,7 +34,7 @@
 // the same closed-form closest-approach math piece by piece. Velocities that reach a wall
 // within 0.3s also get a small penalty.
 
-import { TANK_RADIUS, TANK_SPEED } from '../../sim/constants';
+import { BOND_SPEED, TANK_RADIUS, TANK_SPEED } from '../../sim/constants';
 import type { Tank, World } from '../../sim/types';
 import { v, type Vec2 } from '../../sim/vec';
 import {
@@ -127,7 +127,7 @@ export class VelocityObstacleStrategy implements DodgeStrategy {
             const dd = Math.sqrt(d2);
             const recede = (rx * wx + ry * wy) / dd; // > 0: moving apart
             if (recede < 0) soft += 3;
-            soft += 2 * (1 - dd / DANGER_RADIUS) * (1 - recede / (2 * TANK_SPEED));
+            soft += 2 * (1 - dd / DANGER_RADIUS) * (1 - recede / (TANK_SPEED + BOND_SPEED));
           } else {
             const tE = timeToCollision(rx, ry, wx, wy, DANGER_RADIUS * DANGER_RADIUS);
             if (tE < r + 0.4) soft += 3;
@@ -137,7 +137,7 @@ export class VelocityObstacleStrategy implements DodgeStrategy {
       // walls: running into one within 0.3s is mildly bad (fewer escape directions there)
       if (path.n > 1 && path.t1[0] < 0.3) soft += 0.5;
       this.cSoft[c] = soft;
-      this.cDist[c] = Math.hypot(this.cvx[c] - preferred.x, this.cvy[c] - preferred.y) / TANK_SPEED;
+      this.cDist[c] = Math.hypot(this.cvx[c] - preferred.x, this.cvy[c] - preferred.y) / BOND_SPEED;
     }
 
     // ---- selection: nearest admissible, relaxing constraints step by step ----
@@ -187,7 +187,7 @@ export class VelocityObstacleStrategy implements DodgeStrategy {
     for (let k = 0; k < RING_DIRS; k++) {
       const a = (k / RING_DIRS) * Math.PI * 2;
       for (const s of RING_SPEEDS) {
-        this.cvx[n] = Math.cos(a) * TANK_SPEED * s; this.cvy[n] = Math.sin(a) * TANK_SPEED * s; n++;
+        this.cvx[n] = Math.cos(a) * BOND_SPEED * s; this.cvy[n] = Math.sin(a) * BOND_SPEED * s; n++;
       }
     }
     this.cvx[n] = 0; this.cvy[n] = 0; n++;
@@ -211,7 +211,7 @@ export class VelocityObstacleStrategy implements DodgeStrategy {
     const bt = this.bullets;
     const x = self.pos.x, y = self.pos.y, K = DRAW_SCALE;
     const R = HIT_RADIUS + SAFETY_MARGIN;
-    const diskR = TANK_SPEED * K;
+    const diskR = BOND_SPEED * K;
     ctx.save();
     // the speed disk: every velocity Bond can choose
     ctx.lineWidth = 1;

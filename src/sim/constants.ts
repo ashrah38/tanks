@@ -24,7 +24,7 @@ export const DEFAULT_FIRE_COOLDOWN = 1.0; // seconds between shots, per tank
 export const RESPAWN_TIME = 3.0; // seconds a destroyed (non-Bond) tank stays dead
 export const SPAWN_PROTECTION = 0.75; // seconds a freshly spawned tank can't shoot or be shot
 
-export const MAX_SHOOTERS = 8;
+export const MAX_SHOOTERS = 16;
 
 /** A bullet passing within this gap (edge to edge) of Bond counts as a near miss: one tank-width. */
 export const NEAR_MISS_GAP = TANK_RADIUS * 2;

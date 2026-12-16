@@ -57,10 +57,21 @@ export function drawTank(
   const kx = -Math.cos(p.aim) * recoil * 1.2, ky = -Math.sin(p.aim) * recoil * 1.2;
   ctx.setTransform(...compose(ctx, c, s, p.x + kx, p.y + ky));
 
+  if (pal.glow) {
+    // Soft pool of light on the floor: makes Bond easy to find in a crowd. Round, so the
+    // hull rotation doesn't matter.
+    const g = ctx.createRadialGradient(0, 0, 8, 0, 0, 46);
+    g.addColorStop(0, `rgba(${pal.glow.rgb}, ${pal.glow.alpha})`);
+    g.addColorStop(1, `rgba(${pal.glow.rgb}, 0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 46, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (pal.outline) {
     ctx.fillStyle = pal.outline;
     ctx.beginPath();
-    ctx.roundRect(-TREAD_LEN / 2 - 1.2, -TREAD_OFF - TREAD_W / 2 - 1.2, TREAD_LEN + 2.4, TREAD_OFF * 2 + TREAD_W + 2.4, 6);
+    ctx.roundRect(-TREAD_LEN / 2 - 1.6, -TREAD_OFF - TREAD_W / 2 - 1.6, TREAD_LEN + 3.2, TREAD_OFF * 2 + TREAD_W + 3.2, 6);
     ctx.fill();
   }
 

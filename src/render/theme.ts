@@ -98,7 +98,8 @@ export interface TankPalette {
   barrel: string;
   barrelEdge: string;
   hatch: string;
-  outline: string | null; // extra contrast halo (dark mode Bond)
+  outline: string | null; // crisp rim around the footprint (dark mode Bond)
+  glow: { rgb: string; alpha: number } | null; // soft floor glow under the tank (Bond)
   tag: { bg: string; ink: string } | null;
   accent: string; // used for rings, debris, spawn shields
 }
@@ -110,12 +111,24 @@ export function tankPalette(kind: TankKind, id: number, theme: Theme): TankPalet
   let p = paletteCache.get(key);
   if (p) return p;
   if (kind === 'bond') {
-    p = {
+    // Tuxedo black in light mode. On the dark floor pure black vanishes, so the night
+    // version lifts the hull to graphite and adds a gold rim; both get a gold floor glow.
+    p = theme.dark ? {
+      hull: '#3A3A44', hullEdge: '#17171C', panel: '#4A4A55',
+      tread: '#1A1A20', treadLink: '#5A5A66',
+      turret: '#FAF8F3', turretEdge: '#C9A227', ring: '#D9B43A',
+      barrel: '#F1EEE7', barrelEdge: '#BDB7AA', hatch: '#E7E2D7',
+      outline: 'rgba(224, 188, 74, 0.95)',
+      glow: { rgb: '224, 188, 74', alpha: 0.30 },
+      tag: { bg: '#C9A227', ink: '#17171C' },
+      accent: '#E0BC4A',
+    } : {
       hull: '#1C1C21', hullEdge: '#050506', panel: '#26262C',
       tread: '#0E0E11', treadLink: '#3A3A42',
       turret: '#FAF8F3', turretEdge: '#C9A227', ring: '#C9A227',
       barrel: '#F1EEE7', barrelEdge: '#BDB7AA', hatch: '#E7E2D7',
-      outline: theme.dark ? 'rgba(255, 255, 255, 0.20)' : null,
+      outline: null,
+      glow: { rgb: '201, 162, 39', alpha: 0.22 },
       tag: { bg: '#1C1C21', ink: '#FFFFFF' },
       accent: '#C9A227',
     };
@@ -126,6 +139,7 @@ export function tankPalette(kind: TankKind, id: number, theme: Theme): TankPalet
       turret: '#5C8DFF', turretEdge: '#1A48C4', ring: '#A9C2FF',
       barrel: '#1D3B8F', barrelEdge: '#14296A', hatch: '#8EB0FF',
       outline: null,
+      glow: null,
       tag: { bg: '#2F6BFF', ink: '#FFFFFF' },
       accent: '#2F6BFF',
     };
@@ -140,6 +154,7 @@ export function tankPalette(kind: TankKind, id: number, theme: Theme): TankPalet
       turret: `hsl(${h + 4} 85% ${l + 9}%)`, turretEdge: `hsl(${h} 70% ${l - 16}%)`, ring: `hsl(${h + 6} 90% ${l + 22}%)`,
       barrel: `hsl(${h} 45% 27%)`, barrelEdge: `hsl(${h} 50% 18%)`, hatch: `hsl(${h + 8} 92% ${l + 20}%)`,
       outline: null,
+      glow: null,
       tag: null,
       accent: `hsl(${h} 78% ${l}%)`,
     };

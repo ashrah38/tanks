@@ -372,28 +372,6 @@ kbd {
   background: var(--card);
 }
 
-/* Stepper */
-.stepper { display: inline-flex; align-items: center; gap: 4px; }
-.step-btn {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid var(--line-strong);
-  background: var(--card);
-  color: var(--ink);
-  cursor: pointer;
-  transition: border-color var(--fast) var(--ease), transform var(--fast) var(--ease), background var(--fast) var(--ease);
-}
-.step-btn::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
-.step-btn:hover:not(:disabled) { border-color: var(--ink); }
-.step-btn:active:not(:disabled) { transform: scale(0.94); }
-.step-btn:disabled { color: var(--ink-3); opacity: 0.45; cursor: not-allowed; }
-.step-btn .icon { width: 16px; height: 16px; }
-.step-value { min-width: 28px; text-align: center; font-size: 16px; font-weight: 600; }
 
 /* Slider */
 .slider {

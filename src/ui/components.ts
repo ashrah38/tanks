@@ -89,35 +89,6 @@ export function segmented<T extends string | number>(
   return { el, set };
 }
 
-// ---------- stepper ----------
-export interface Stepper { el: HTMLElement; set(v: number): void }
-
-export function stepper(label: string, value: number, min: number, max: number, onChange: (v: number) => void): Stepper {
-  const dec = h('button', { type: 'button', class: 'step-btn', 'aria-label': `Fewer ${label.toLowerCase()}` }, icon('minus'));
-  const inc = h('button', { type: 'button', class: 'step-btn', 'aria-label': `More ${label.toLowerCase()}` }, icon('plus'));
-  const out = h('output', { class: 'step-value num', 'aria-live': 'polite' });
-  const el = h('div', { class: 'stepper', role: 'group', 'aria-label': label }, dec, out, inc);
-  let cur = value;
-  const change = (d: number) => {
-    const n = Math.max(min, Math.min(max, cur + d));
-    if (n === cur) return;
-    set(n);
-    onChange(n);
-  };
-  dec.addEventListener('click', () => change(-1));
-  inc.addEventListener('click', () => change(1));
-  releaseOnPointer(dec);
-  releaseOnPointer(inc);
-  function set(v: number) {
-    cur = v;
-    out.textContent = String(v);
-    dec.disabled = v <= min;
-    inc.disabled = v >= max;
-  }
-  set(value);
-  return { el, set };
-}
-
 // ---------- slider ----------
 export interface Slider { el: HTMLInputElement; set(v: number): void }
 

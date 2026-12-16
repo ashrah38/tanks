@@ -6,7 +6,7 @@ import { SHOOTER_DIFFICULTIES } from '../ai/shooter';
 import type { ShooterDifficulty } from '../ai/shooter/types';
 import { MAX_SHOOTERS } from '../sim/constants';
 import type { Stats } from '../sim/types';
-import { button, h, icon, kbd, segmented, slider, stepper, toggle, type Segmented } from './components';
+import { button, h, icon, kbd, segmented, slider, toggle, type Segmented } from './components';
 import { COOLDOWN_MAX, COOLDOWN_MIN, SPEEDS, type Prefs, type Speed } from './prefs';
 
 export interface HudActions {
@@ -136,7 +136,10 @@ export class Hud {
     });
     describeDiff(p.shooterDifficulty);
 
-    const count = stepper('Shooters', p.shooterCount, 0, MAX_SHOOTERS, (n) => a.setShooterCount(n));
+    const countValue = h('span', { class: 'value num' });
+    const showCount = (n: number) => (countValue.textContent = String(n));
+    showCount(p.shooterCount);
+    const count = slider('shooters', p.shooterCount, 0, MAX_SHOOTERS, 1, (n) => { showCount(n); a.setShooterCount(n); });
 
     const cdValue = h('span', { class: 'value num' });
     const showCd = (s: number) => (cdValue.textContent = `${s.toFixed(1)}s`);
@@ -157,9 +160,10 @@ export class Hud {
         diff.el,
         diffDesc,
       ),
-      h('div', { class: 'row' },
-        h('div', {}, h('div', { class: 'row-label', text: 'Shooters' }), h('div', { class: 'row-sub', text: `Up to ${MAX_SHOOTERS} at once` })),
+      h('div', { class: 'field field-slider' },
+        h('div', { class: 'row-inline' }, h('label', { class: 'row-label', for: 'shooters', text: 'Shooters' }), countValue),
         count.el,
+        h('div', { class: 'scale', 'aria-hidden': 'true' }, h('span', { text: 'None' }), h('span', { text: `${MAX_SHOOTERS}` })),
       ),
       h('div', { class: 'field field-slider' },
         h('div', { class: 'row-inline' }, h('label', { class: 'row-label', for: 'cooldown', text: 'Fire cooldown' }), cdValue),

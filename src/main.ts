@@ -8,6 +8,9 @@ import { h, icon } from './ui/components';
 import { Hud, type HudActions } from './ui/hud';
 import { showIntro } from './ui/intro';
 import { introSeen, loadPrefs, savePrefs, SPEEDS, type Speed } from './ui/prefs';
+import { initTheme } from './ui/theme';
+
+initTheme();
 
 const prefs = loadPrefs();
 const game = new Game({
@@ -50,7 +53,6 @@ function setPaused(p: boolean) {
   state.paused = p;
   pauseOverlay.hidden = !p;
   frame.classList.toggle('is-paused', p);
-  hud.setPaused(p);
   if (p) game.input.mouseDown = false;
   else canvas.focus({ preventScroll: true });
 }

@@ -6,7 +6,8 @@ import { SHOOTER_DIFFICULTIES } from '../ai/shooter';
 import type { ShooterDifficulty } from '../ai/shooter/types';
 import { MAX_SHOOTERS } from '../sim/constants';
 import type { Stats } from '../sim/types';
-import { h, segmented, slider, toggle } from './components';
+import { h, icon, segmented, slider, toggle } from './components';
+import { currentTheme, toggleTheme } from './theme';
 import type { Prefs } from './prefs';
 
 export interface HudActions {
@@ -53,11 +54,15 @@ export class Hud {
   private heroWrap!: HTMLElement;
   private debugSwitch!: ReturnType<typeof toggle>;
   private lastCaption = '';
-  private liveText = h('span', { text: 'Live' });
-  private live = h('span', { class: 'live' }, h('span', { class: 'live-dot', 'aria-hidden': 'true' }), this.liveText);
+  private themeBtn = h('button', { type: 'button', class: 'theme-btn' });
 
   constructor(prefs: Prefs, actions: HudActions) {
     const p = prefs;
+    this.syncThemeBtn();
+    this.themeBtn.addEventListener('click', () => toggleTheme());
+    // Mouse clicks shouldn't leave focus here: Space is the fire key.
+    this.themeBtn.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') this.themeBtn.blur(); });
+    document.addEventListener('themechange', () => this.syncThemeBtn());
     this.el = h('aside', { class: 'sidebar', 'aria-label': 'Scoreboard and settings' },
       this.scoreboard(),
       this.settings(p, actions),
@@ -77,7 +82,7 @@ export class Hud {
     return h('section', { class: 'card', 'aria-labelledby': 'score-title' },
       h('div', { class: 'card-head' },
         h('h2', { class: 'card-title', id: 'score-title', text: 'Scoreboard' }),
-        this.live,
+        this.themeBtn,
       ),
       this.heroWrap,
       h('div', { class: 'tiles' },
@@ -151,9 +156,13 @@ export class Hud {
   }
 
   // ---------- reflect state ----------
-  setPaused(paused: boolean): void {
-    this.live.classList.toggle('is-paused', paused);
-    this.liveText.textContent = paused ? 'Paused' : 'Live';
+  private syncThemeBtn(): void {
+    const dark = currentTheme() === 'dark';
+    // Show where you'd go: a moon in light mode, a sun in dark mode.
+    this.themeBtn.replaceChildren(icon(dark ? 'sun' : 'moon'));
+    const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    this.themeBtn.setAttribute('aria-label', label);
+    this.themeBtn.title = label;
   }
   setDebug(on: boolean): void { this.debugSwitch.set(on); }
 

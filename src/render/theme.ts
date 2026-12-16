@@ -78,11 +78,8 @@ const DARK: Theme = {
   bulletTint: { player: '#6E98FF', shooter: '#FF7A4F', bond: '#E0BC4A' },
 };
 
-export function prefersDark(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
-}
-
-export function getTheme(dark = prefersDark()): Theme {
+/** Canvas palette for the page's current theme (see ui/theme.ts). */
+export function getTheme(dark: boolean): Theme {
   return dark ? DARK : LIGHT;
 }
 

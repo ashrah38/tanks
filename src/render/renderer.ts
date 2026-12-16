@@ -8,7 +8,8 @@ import { angleDiff, type Vec2 } from '../sim/vec';
 import { Effects } from './effects';
 import { buildFloor } from './floor';
 import { addShadowPath, captureBase, drawTank, type TankPose } from './tank';
-import { getTheme, prefersDark, tankPalette, type Theme } from './theme';
+import { currentTheme } from '../ui/theme';
+import { getTheme, tankPalette, type Theme } from './theme';
 
 interface Pose { x: number; y: number; aim: number; heading: number; alive: boolean }
 interface TankFx { recoil: number; odo: number; lx: number; ly: number }
@@ -52,13 +53,13 @@ export class Renderer {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false })!;
-    this.theme = getTheme();
+    this.theme = getTheme(currentTheme() === 'dark');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     this.fx.reduced = reduce.matches;
     reduce.addEventListener('change', () => (this.fx.reduced = reduce.matches));
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-      this.theme = getTheme(prefersDark());
-      this.floorKey = '';
+    document.addEventListener('themechange', () => {
+      this.theme = getTheme(currentTheme() === 'dark');
+      this.floorKey = ''; // the cached floor texture must be repainted
     });
   }
 

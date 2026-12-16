@@ -19,7 +19,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Simple stroked line icons (24-unit grid). */
-export function icon(name: 'pause' | 'play' | 'reset' | 'minus' | 'plus'): SVGSVGElement {
+export function icon(name: 'pause' | 'play' | 'reset' | 'minus' | 'plus' | 'moon' | 'sun'): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
@@ -30,6 +30,8 @@ export function icon(name: 'pause' | 'play' | 'reset' | 'minus' | 'plus'): SVGSV
     reset: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4',
     minus: 'M6 12h12',
     plus: 'M12 6v12M6 12h12',
+    moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+    sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4',
   };
   const p = document.createElementNS(SVG_NS, 'path');
   p.setAttribute('d', paths[name]);

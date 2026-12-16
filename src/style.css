@@ -17,7 +17,6 @@
   --warn: #c2410c;
   --warn-bg: #fff4ed;
   --gold: #a8841a;
-  --live: #1f9d55;
   --thumb: #ffffff;
 
   --shadow-card: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.05);
@@ -33,29 +32,28 @@
   --base: 180ms;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #121214;
-    --card: #1c1c1f;
-    --ink: #ededed;
-    --ink-2: #a3a3a3;
-    --ink-3: #7c7c80;
-    --line: rgba(255, 255, 255, 0.08);
-    --line-strong: rgba(255, 255, 255, 0.14);
-    --track: #2a2a2e;
-    --hover: #242428;
-    --on-ink: #121214;
-    --warn: #ff8a50;
-    --warn-bg: rgba(255, 138, 80, 0.10);
-    --gold: #d9b54a;
-    --live: #3ecf7a;
-    --thumb: #3a3a40;
+/* Dark theme: set on <html> by ui/theme.ts (system default until the user picks one). */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #121214;
+  --card: #1c1c1f;
+  --ink: #ededed;
+  --ink-2: #a3a3a3;
+  --ink-3: #7c7c80;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --track: #2a2a2e;
+  --hover: #242428;
+  --on-ink: #121214;
+  --warn: #ff8a50;
+  --warn-bg: rgba(255, 138, 80, 0.10);
+  --gold: #d9b54a;
+  --thumb: #3a3a40;
 
-    --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.25);
-    --shadow-raise: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.5);
-    --shadow-arena: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 4px rgba(0, 0, 0, 0.3), 0 16px 40px rgba(0, 0, 0, 0.45);
-    --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.5), 0 24px 64px rgba(0, 0, 0, 0.4);
-  }
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.25);
+  --shadow-raise: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-arena: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 4px rgba(0, 0, 0, 0.3), 0 16px 40px rgba(0, 0, 0, 0.45);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.5), 0 24px 64px rgba(0, 0, 0, 0.4);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -254,13 +252,23 @@ kbd {
 .card-head { display: flex; align-items: center; justify-content: space-between; min-height: 20px; }
 .card-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 
-.live { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
-.live-dot {
-  width: 6px; height: 6px; border-radius: 50%;
-  background: var(--live);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 18%, transparent);
+/* Theme switch (moon in light mode, sun in dark): a quiet round icon button. */
+.theme-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -12px -10px 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease);
 }
-.live.is-paused .live-dot { background: var(--ink-3); box-shadow: none; }
+.theme-btn:hover { background: var(--hover); color: var(--ink); }
+.theme-btn:active { transform: scale(0.92); }
+.theme-btn .icon { width: 20px; height: 20px; }
 
 /* Scoreboard hero */
 .hero { display: flex; flex-direction: column; gap: 4px; }
@@ -438,10 +446,8 @@ kbd {
 }
 .switch[aria-checked='true'] { background: var(--ink); }
 .switch[aria-checked='true'] .switch-knob { transform: translateX(18px); }
-@media (prefers-color-scheme: dark) {
-  .switch[aria-checked='true'] .switch-knob { background: #121214; }
-  .switch { background: #3a3a40; }
-}
+:root[data-theme='dark'] .switch[aria-checked='true'] .switch-knob { background: #121214; }
+:root[data-theme='dark'] .switch { background: #3a3a40; }
 
 /* Buttons */
 .btn {

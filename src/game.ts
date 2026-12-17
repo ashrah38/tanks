@@ -18,6 +18,12 @@ export interface GameSettings {
   shooterCount: number;
   fireCooldown: number;
   withPlayer: boolean;
+  /**
+   * Survival mode: the round ends the moment Bond is hit (the sim freezes and `over` records
+   * how long he lasted). Off by default, so headless runs (tests, the gauntlet) keep playing
+   * full matches and count every hit.
+   */
+  survival: boolean;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -26,6 +32,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   shooterCount: 3,
   fireCooldown: DEFAULT_FIRE_COOLDOWN,
   withPlayer: true,
+  survival: false,
 };
 
 export class Game {
@@ -35,6 +42,8 @@ export class Game {
   readonly input: InputState;
   /** Last inputs fed to the sim (handy for debugging/replays). */
   lastInputs = new Map<number, TankInput>();
+  /** Survival mode: set when Bond is hit. `time` is how long he survived (sim seconds). */
+  over: { time: number } | null = null;
   private accumulator = 0;
   private seed: number;
 
@@ -50,6 +59,7 @@ export class Game {
     this.world.config.fireCooldown = this.settings.fireCooldown;
     this.controllers.clear();
     this.accumulator = 0;
+    this.over = null;
     const c = ARENA_SIZE / 2;
     const bond = addTank(this.world, 'bond', v(c, c));
     this.controllers.set(bond.id, this.makeBondController());
@@ -116,9 +126,10 @@ export class Game {
    * leftover time carries over in the accumulator. Returns steps taken.
    */
   advance(realDt: number, timeScale = 1): number {
+    if (this.over) { this.accumulator = 0; return 0; }
     this.accumulator += Math.min(realDt, 0.1) * timeScale; // clamp: a background tab shouldn't fast-forward
     let steps = 0;
-    while (this.accumulator >= DT && steps < 8) {
+    while (this.accumulator >= DT && steps < 8 && !this.over) {
       this.stepOnce();
       this.accumulator -= DT;
       steps++;
@@ -132,6 +143,7 @@ export class Game {
   }
 
   stepOnce(): void {
+    if (this.over) return;
     const inputs = new Map<number, TankInput>();
     for (const t of this.world.tanks) {
       if (!t.alive) continue;
@@ -140,6 +152,7 @@ export class Game {
     }
     this.lastInputs = inputs;
     step(this.world, inputs, DT);
+    if (this.settings.survival && this.world.stats.bondHits > 0) this.over = { time: this.world.time };
   }
 
   // ---------- helpers ----------

@@ -8,16 +8,21 @@ import { h, icon } from './ui/components';
 import { Hud, type HudActions } from './ui/hud';
 import { showIntro } from './ui/intro';
 import { introSeen, loadPrefs, savePrefs, SPEEDS, type Speed } from './ui/prefs';
+import { bestTime, formatTime, submitTime, type RunConfig } from './ui/records';
 import { initTheme } from './ui/theme';
 
 initTheme();
 
 const prefs = loadPrefs();
+// The sim is deterministic for a given seed (tests and the gauntlet rely on that), so every
+// round gets a fresh one: otherwise an untouched round with the same settings replays exactly.
+const newSeed = () => (Math.random() * 2 ** 31) | 0;
 const game = new Game({
   bondStrategy: prefs.bondStrategy,
   shooterDifficulty: prefs.shooterDifficulty,
   shooterCount: prefs.shooterCount,
-});
+  survival: true, // the round ends when Bond is hit; the clock is the score
+}, newSeed());
 
 // Speed isn't persisted: with no on-screen control, a remembered slow-mo would confuse.
 const state = { paused: false, speed: 1 as Speed, debug: prefs.debug };
@@ -44,12 +49,60 @@ const pauseOverlay = h('div', { class: 'pause-overlay', hidden: true },
 frame.append(pauseOverlay);
 resumeBtn.addEventListener('click', () => setPaused(false));
 
+// ---------- the round: survival clock, game over, records ----------
+// A round is one configuration from start to hit. Changing a setting starts a new round,
+// so every record belongs to exactly one configuration.
+const runConfig = (): RunConfig => ({
+  strategy: game.settings.bondStrategy,
+  difficulty: game.settings.shooterDifficulty,
+  shooters: game.activeShooterCount,
+});
+const run = { best: bestTime(runConfig()), newBest: false, ended: false };
+/** Let the hit land on screen before the card covers it. */
+const GAME_OVER_DELAY = 900; // ms
+let overTimer = 0;
+
+const againBtn = h('button', { type: 'button', class: 'btn btn-primary' }, icon('reset'), h('span', { class: 'btn-label', text: 'Play again' }));
+const overTitle = h('div', { class: 'pause-title' });
+const overTime = h('div', { class: 'over-time num' });
+const overSub = h('p', { class: 'pause-sub' });
+const overOverlay = h('div', { class: 'pause-overlay over-overlay', hidden: true, role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'over-title' },
+  h('div', { class: 'pause-card' },
+    overTitle,
+    overTime,
+    overSub,
+    againBtn,
+    h('p', { class: 'pause-hint' }, 'or press ', h('kbd', { text: 'R' })),
+  ),
+);
+overTitle.id = 'over-title';
+frame.append(overOverlay);
+againBtn.addEventListener('click', () => reset(true));
+
+/** Called once, on the frame the sim reports Bond was hit. */
+function endRound(time: number) {
+  run.ended = true;
+  run.newBest = submitTime(runConfig(), time);
+  run.best = bestTime(runConfig());
+  game.input.mouseDown = false;
+  overTitle.textContent = 'Bond was hit';
+  overTime.textContent = formatTime(time);
+  overSub.textContent = run.newBest
+    ? 'A new best for these settings.'
+    : `Best for these settings: ${formatTime(run.best ?? time)}.`;
+  overTimer = window.setTimeout(() => {
+    overOverlay.hidden = false;
+    againBtn.focus({ preventScroll: true });
+  }, GAME_OVER_DELAY);
+}
+
 const persist = () => {
   prefs.debug = state.debug;
   savePrefs(prefs);
 };
 
 function setPaused(p: boolean) {
+  if (p && game.over) return; // nothing to pause: the round is over
   state.paused = p;
   pauseOverlay.hidden = !p;
   frame.classList.toggle('is-paused', p);
@@ -66,15 +119,23 @@ function setDebug(on: boolean) {
   hud.setDebug(on);
   persist();
 }
-function reset() {
-  game.reset();
+/** Start a new round. `focusArena`: hand keyboard focus back to the game (not when a settings control is in use). */
+function reset(focusArena = false) {
+  game.reset(newSeed());
   renderer.clear(); // the new world's spawn events still play their little pop
+  clearTimeout(overTimer);
+  overOverlay.hidden = true;
+  run.ended = false;
+  run.newBest = false;
+  run.best = bestTime(runConfig());
+  if (focusArena) canvas.focus({ preventScroll: true });
 }
 
+// Settings changes start a new round (see "the round" above).
 const actions: HudActions = {
-  setStrategy(id) { game.setBondStrategy(id); prefs.bondStrategy = id; persist(); },
-  setDifficulty(d) { game.setShooterDifficulty(d); prefs.shooterDifficulty = d; persist(); },
-  setShooterCount(n) { game.setShooterCount(n); prefs.shooterCount = game.settings.shooterCount; persist(); },
+  setStrategy(id) { game.setBondStrategy(id); prefs.bondStrategy = id; persist(); reset(); },
+  setDifficulty(d) { game.setShooterDifficulty(d); prefs.shooterDifficulty = d; persist(); reset(); },
+  setShooterCount(n) { game.setShooterCount(n); prefs.shooterCount = game.settings.shooterCount; persist(); reset(); },
   setDebug,
 };
 
@@ -144,7 +205,7 @@ window.addEventListener('keydown', (e) => {
   if (target?.closest?.('input, select, textarea')) return;
   const k = e.key.toLowerCase();
   if (k === 'p' || (k === 'escape' && state.paused)) { if (!e.repeat) setPaused(!state.paused); }
-  else if (k === 'r') { if (!e.repeat) reset(); }
+  else if (k === 'r') { if (!e.repeat) reset(true); }
   else if (k === 't') { if (!e.repeat) setDebug(!state.debug); }
   else if (k === '1' || k === '2' || k === '3') setSpeed(SPEEDS[Number(k) - 1]);
 });
@@ -176,10 +237,12 @@ function tick(now: number) {
   last = now;
   const simDt = state.paused ? 0 : realDt * state.speed;
   if (simDt > 0) advance(simDt);
+  if (game.over && !run.ended) endRound(game.over.time);
   const events = drainEvents(game.world);
   if (events.length) renderer.onEvents(events, game.world);
-  renderer.render(game, { debug: state.debug, simDt });
-  hud.update(game.world.stats);
+  // Once the round is over the sim is frozen, but the hit's effects play out in real time.
+  renderer.render(game, { debug: state.debug, simDt: game.over ? realDt : simDt });
+  hud.update(game.world.stats, { time: game.over?.time ?? game.world.time, over: !!game.over, best: run.best, newBest: run.newBest });
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);

@@ -138,7 +138,8 @@ export class Renderer {
           break;
         }
         case 'bondHit': {
-          // The premise says this never happens. If it does, show it plainly.
+          // The round is over: make the moment unmistakable.
+          this.fx.explosion(e.pos.x, e.pos.y, th.warn, th, true);
           this.fx.pulse(e.pos.x, e.pos.y, th.warn, 46, 0.8);
           const bond = world.tanks.find((t) => t.kind === 'bond');
           if (bond) this.fx.label(bond.pos.x, bond.pos.y, 'Hit', true);

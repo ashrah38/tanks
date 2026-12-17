@@ -9,6 +9,18 @@ import type { Stats } from '../sim/types';
 import { h, icon, segmented, slider, toggle } from './components';
 import { currentTheme, toggleTheme } from './theme';
 import type { Prefs } from './prefs';
+import { formatTime } from './records';
+
+/** What the scoreboard shows about the current round. */
+export interface RunView {
+  /** Seconds Bond has survived so far (or in total, once over). */
+  time: number;
+  over: boolean;
+  /** Record for the current settings, if any. */
+  best: number | null;
+  /** This round just set the record. */
+  newBest: boolean;
+}
 
 export interface HudActions {
   setStrategy(id: string): void;
@@ -20,20 +32,22 @@ export interface HudActions {
 const fmt = new Intl.NumberFormat('en-US');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-/** A number that ticks subtly when it changes. */
+/** A number that ticks subtly when it changes (unless `animate` is off: a running clock). */
 class Num {
   readonly el: HTMLElement;
   private value = '';
   private last = 0;
-  constructor(cls: string) {
+  private animate: boolean;
+  constructor(cls: string, animate = true) {
     this.el = h('span', { class: `num ${cls}` });
+    this.animate = animate;
   }
   set(text: string): void {
     if (text === this.value) return;
     const first = this.value === '';
     this.value = text;
     this.el.textContent = text;
-    if (first || reduceMotion.matches) return;
+    if (first || !this.animate || reduceMotion.matches) return;
     const now = performance.now();
     if (now - this.last < 90) return; // AI shots can tick every frame; don't strobe
     this.last = now;
@@ -47,7 +61,8 @@ class Num {
 export class Hud {
   readonly el: HTMLElement;
   private n = {
-    hits: new Num('hero-num'),
+    time: new Num('hero-num', false),
+    best: new Num('tile-num'),
     shots: new Num('tile-num'),
   };
   private heroCaption = h('p', { class: 'hero-caption' });
@@ -72,11 +87,11 @@ export class Hud {
   // ---------- cards ----------
   private scoreboard(): HTMLElement {
     this.heroWrap = h('div', { class: 'hero' },
-      h('div', { class: 'hero-label', id: 'hits-label', text: 'Bond hits' }),
-      this.n.hits.el,
+      h('div', { class: 'hero-label', id: 'time-label', text: 'Bond survived' }),
+      this.n.time.el,
       this.heroCaption,
     );
-    this.n.hits.el.setAttribute('aria-labelledby', 'hits-label');
+    this.n.time.el.setAttribute('aria-labelledby', 'time-label');
     const tile = (label: string, ...value: Node[]) =>
       h('div', { class: 'tile' }, h('div', { class: 'tile-label', text: label }), h('div', { class: 'tile-value' }, ...value));
     return h('section', { class: 'card', 'aria-labelledby': 'score-title' },
@@ -86,6 +101,7 @@ export class Hud {
       ),
       this.heroWrap,
       h('div', { class: 'tiles' },
+        tile('Best, these settings', this.n.best.el),
         tile('Shots fired', this.n.shots.el),
       ),
     );
@@ -182,21 +198,22 @@ export class Hud {
   }
   setDebug(on: boolean): void { this.debugSwitch.set(on); }
 
-  update(s: Stats): void {
+  update(s: Stats, run: RunView): void {
     const n = this.n;
-    n.hits.set(fmt.format(s.bondHits));
+    n.time.set(formatTime(run.time));
+    n.best.set(run.best === null ? '–' : formatTime(run.best));
     const total = s.shotsByPlayer + s.shotsByAI;
     n.shots.set(fmt.format(total));
 
     let caption: string;
-    if (s.bondHits > 0) caption = `${s.bondHits === 1 ? 'One shot' : `${fmt.format(s.bondHits)} shots`} got through. That wasn’t supposed to happen.`;
+    if (run.over) caption = run.newBest ? 'Hit. But that’s a new best.' : 'Hit. The round is over.';
     else if (total === 0) caption = 'Nobody has fired yet. Go on.';
-    else caption = 'Not a scratch.';
+    else caption = 'Not a scratch. Yet.';
     if (caption !== this.lastCaption) {
       this.lastCaption = caption;
       this.heroCaption.textContent = caption;
     }
-    this.heroWrap.classList.toggle('is-hit', s.bondHits > 0);
+    this.heroWrap.classList.toggle('is-hit', run.over);
   }
 }
 

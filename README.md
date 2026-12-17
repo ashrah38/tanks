@@ -1,6 +1,6 @@
 # Bond
 
-A 2D browser tank arena. AI shooters (and you) try to hit **Bond**, a tank that never fires and dodges every bullet by pure skill.
+A 2D browser tank arena. AI shooters (and you) try to hit **Bond**, a tank that never fires and dodges every bullet by pure skill. The first hit ends the round: the score is how long Bond survived, with a best time kept for each combination of settings.
 
 ## Run it
 

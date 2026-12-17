@@ -10,7 +10,7 @@ export function showIntro(onClose?: () => void): void {
   const mouse = h('span', { class: 'keys' }, h('kbd', { text: 'Mouse' }));
   const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'intro-title' },
     h('h2', { id: 'intro-title', class: 'sheet-title', text: 'Meet Bond' }),
-    h('p', { class: 'sheet-lede', text: 'Bond is the black tank with the white turret. He never fires, and he never gets hit. Everyone else is trying very hard to change that, including you.' }),
+    h('p', { class: 'sheet-lede', text: 'Bond is the black tank with the white turret. He never fires; he only dodges. The first bullet that touches him ends the round, and the clock shows how long he lasted. Everyone else is trying very hard to make that short, including you.' }),
     h('ul', { class: 'how' },
       row(kbd('W', 'A', 'S', 'D'), 'Drive your blue tank'),
       row(mouse, 'Aim the turret'),

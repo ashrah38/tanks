@@ -38,8 +38,13 @@
 //    the arena centre, heading away from the chaser. Classic pursuit result: a slower pure-
 //    pursuit chaser (speed ratio k < 1) following a target on a circle of radius R settles
 //    onto an inner circle, trailing by about R·√(1−k²) — for k = 1/1.25 and R ≈ 350 that's
-//    ~210 units. A chaser that LEADS (cuts inside) gets closer, so the kite also pushes
-//    straight away from it and starts early (KITE_RANGE).
+//    ~210 units. But the tangent is only safe once the chaser trails behind on the orbit:
+//    while it is still closing from the side, running along the tangent is running ACROSS
+//    its path and it gains at nearly full speed (replays: a Hunter closing from 380 to 40
+//    units in 3 s, then firing point-blank). Bond's speed only opens the gap if his
+//    velocity's component away from the chaser beats the chaser's speed: cos θ > 160/200,
+//    θ < 37°. So the kite direction is the one closest to the orbit tangent within that
+//    cone around "straight away" (KITE_CONE). Kiting starts early (KITE_RANGE).
 //
 // The winning direction is low-pass filtered (with a little hysteresis) so Bond doesn't
 // twitch between near-equal options.
@@ -62,7 +67,7 @@ const TTD_HORIZON = 4; // seconds
 const TTD_STEP = 0.1;
 const TTD_TAU = 1.5; // cost = TTD_W * exp(-t / TTD_TAU)
 const TTD_W = 6;
-// spot-cost weights (tuned with scripts/bond-bench.ts)
+// spot-cost weights (tuned with the old stress test; now guarded by scripts/gauntlet)
 const REP_W = 2; // gun repulsion
 const CROSS_W = 0.5; // crossfire
 const WALL_W = 25; // per wall, within WALL_MARGIN
@@ -73,7 +78,7 @@ const HYST = 0.6; // cost of reversing direction (hysteresis)
 // kiting
 const KITE_W = 30; // cost of moving opposite to the kite direction, at full weight
 const KITE_RANGE = 800; // chasers farther than this are ignored
-const KITE_AWAY = 0.3; // blend: this much "directly away", the rest "around the centre"
+const KITE_CONE = 0.65; // radians (≈ 37°, cos ≈ TANK_SPEED / BOND_SPEED): widest angle off "away" that still gains distance
 
 /** 0..1: how soon a gun can fire. 1 = now (or within 0.15s), fading to a floor at 1.2s+. */
 export function urgency(readySec: number): number {
@@ -132,9 +137,12 @@ export class DefaultStrategicLayer implements StrategicLayer {
     const agree = tx * ax + ty * ay;
     if (agree * this.orbitSign < -0.35) this.orbitSign = -this.orbitSign;
     tx *= this.orbitSign; ty *= this.orbitSign;
-    const kx = KITE_AWAY * ax + (1 - KITE_AWAY) * tx, ky = KITE_AWAY * ay + (1 - KITE_AWAY) * ty;
-    const kl = Math.hypot(kx, ky) || 1e-6;
-    this.kiteX = kx / kl; this.kiteY = ky / kl;
+    // Head as close to the orbit tangent as we can while still opening the gap: at most
+    // KITE_CONE away from "straight away" (beyond it the chaser gains on us).
+    let phi = Math.atan2(ax * ty - ay * tx, ax * tx + ay * ty);
+    phi = phi > KITE_CONE ? KITE_CONE : phi < -KITE_CONE ? -KITE_CONE : phi;
+    const c = Math.cos(phi), s = Math.sin(phi);
+    this.kiteX = ax * c - ay * s; this.kiteY = ax * s + ay * c;
   }
 
   preferredVelocity(world: World, self: Tank): Vec2 {

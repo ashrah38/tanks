@@ -29,17 +29,26 @@
 // Tanks get "soft" obstacles: bodies (don't get rammed or pinned) and, for guns about to
 // reload, a big DANGER_RADIUS disk (don't be within point-blank range when they can fire).
 // Soft obstacles are honoured when possible and dropped before any bullet constraint is.
+// Bullets not fired yet: guns that Bond has seen aiming straight at his current spot (see
+// AimTracker / PhantomShots in common.ts) will fire their next shots at wherever the chosen
+// velocity takes him. Every candidate here is a straight line, so those phantom shots can be
+// scored exactly for it; the cost is added to the "distance from preferred" score (it is a
+// preference, not a constraint: the shots may never come). Without it, 8 direct-aim guns
+// converge on a Bond who hovers near his preferred spot.
+//
 // Walls: cones assume Bond moves in a straight line, but a velocity that runs into a wall
 // becomes a slide along it. For those velocities (only) we test the true bent path, using
 // the same closed-form closest-approach math piece by piece. Velocities that reach a wall
-// within 0.3s also get a small penalty.
+// within 0.3s also get a small penalty, and every velocity is charged for how cramped its
+// end point is (wallCrowding in common.ts): otherwise each dodge picks "nearest to
+// preferred" and a run of them can walk Bond into a corner, where the next volley has no gap.
 
 import { BOND_SPEED, TANK_RADIUS, TANK_SPEED } from '../../sim/constants';
 import type { Tank, World } from '../../sim/types';
 import { v, type Vec2 } from '../../sim/vec';
 import {
-  BulletTracks, COLORS, DANGER_RADIUS, GunTracks, HIT_RADIUS, Path, SAFETY_MARGIN, TOUCH_RADIUS, arrow,
-  evalPath, pathEval,
+  AimTracker, BulletTracks, COLORS, DANGER_RADIUS, GunTracks, HIT_RADIUS, Path, PhantomShots, SAFETY_MARGIN,
+  TOUCH_RADIUS, arrow, evalPath, pathEval, wallCrowding,
 } from './common';
 import type { DodgeStrategy } from './types';
 
@@ -48,6 +57,9 @@ const RING_SPEEDS = [1, 0.75, 0.5, 0.25];
 const RING_DIRS = 32;
 const PREF_OFFSETS = [0.06, -0.06, 0.12, -0.12, 0.2, -0.2, 0.3, -0.3];
 const MAX_CAND = 160;
+const PHANTOM_W = 1; // phantom-shot cost, in the same units as cDist (|v − preferred| / BOND_SPEED)
+const ROOM_W = 0.5; // cost of ending the horizon against a wall (a corner counts twice)...
+const ROOM_MARGIN = 100; // ...fading out this far (edge to edge) from it
 const DRAW_SCALE = 0.45; // velocity -> world units for the debug drawing (0.45s of motion)
 
 export class VelocityObstacleStrategy implements DodgeStrategy {
@@ -64,6 +76,9 @@ export class VelocityObstacleStrategy implements DodgeStrategy {
   private cTtc = new Float64Array(MAX_CAND); // time to first bullet collision (Infinity = none in 1s)
   private cSoft = new Float64Array(MAX_CAND); // soft-obstacle penalty
   private cDist = new Float64Array(MAX_CAND); // distance to preferred velocity
+  private cPh = new Float64Array(MAX_CAND); // preference costs: phantom shots + room at the end
+  private aim = new AimTracker();
+  private phantoms = new PhantomShots();
   private chosen = 0;
   private usedHorizon = HORIZONS[0];
   // wall-contact normals (Bond touching a wall slides along it)
@@ -75,6 +90,8 @@ export class VelocityObstacleStrategy implements DodgeStrategy {
     const bt = this.bullets, guns = this.guns;
     bt.update(world, self, HORIZONS[0]);
     guns.update(world, self);
+    this.aim.update(world, self);
+    this.phantoms.build(world, guns, this.aim, HORIZONS[0]);
     this.findWallContacts(world, self);
     this.buildCandidates(preferred);
 
@@ -108,6 +125,9 @@ export class VelocityObstacleStrategy implements DodgeStrategy {
         ttc = pathEval.tHit;
       }
       this.cTtc[c] = ttc;
+      this.cPh[c] = this.phantoms.n > 0 ? PHANTOM_W * this.phantoms.cost(guns, path, HORIZONS[0], null, HORIZONS[0]) : 0;
+      // room: where this velocity leaves Bond after the horizon (cramped = fewer sidesteps)
+      this.cPh[c] += ROOM_W * wallCrowding(world, path.endX, path.endY, ROOM_MARGIN);
 
       // ---- tanks & guns (soft obstacles) ----
       let soft = 0;
@@ -168,7 +188,7 @@ export class VelocityObstacleStrategy implements DodgeStrategy {
     for (let c = 0; c < this.n; c++) {
       if (ttc[c] < horizon) continue;
       if (strict && this.cSoft[c] > 0) continue;
-      const score = this.cDist[c] + (strict ? 0 : 0.5 * this.cSoft[c]);
+      const score = this.cDist[c] + this.cPh[c] + (strict ? 0 : 0.5 * this.cSoft[c]);
       if (score < bestScore) { bestScore = score; best = c; }
     }
     return best;

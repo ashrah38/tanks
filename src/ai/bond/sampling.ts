@@ -25,19 +25,32 @@
 //  5. Score = (huge penalty if the plan still gets hit, earlier = worse)
 //           + (penalty for passing bullets closer than a comfort gap)
 //           + (distance from the preferred velocity) + (small smoothing term)
-//           + (being near a gun at the moment it reloads) + (being rammed by a tank).
+//           + (being near a gun at the moment it reloads) + (being rammed by a tank)
+//           + PLAN COSTS, which depend on the whole plan, continuation included:
+//             * phantom shots: the next shots of guns seen aiming straight at Bond (see
+//               PhantomShots in common.ts), aimed at where THIS plan puts him;
+//             * room: where the plan ends, near a wall or in a corner, is a bad place to
+//               face the next volley from.
 //     Pick the cheapest. Only the first tick of the plan is ever executed.
 //
 // Why sampling works well here: the sim is deterministic and bullets are straight lines,
-// so "imagine the future" is exact for bullets already in flight. The only unknowns are
-// bullets not fired yet; the latent-gun term and the strategic layer handle those.
+// so "imagine the future" is exact for bullets already in flight. The unknowns are bullets
+// not fired yet. Phantom shots cover the guns whose aim is predictable from Bond's own
+// position; the latent-gun term and the strategic layer handle the rest (keep distance).
+//
+// Plan costs were added after replays against 8 direct-aim guns: each "safe" plan was
+// invalidated a few ticks later by the next volley, Bond zig-zagged in place (so every gun
+// converged on the same spot) and drifted into a wall, where he ran out of sidesteps.
+// Scoring phantom shots on the straight-line candidate alone did not help: the plan that
+// gets executed usually switches velocity after a few ticks, so the cost has to be
+// computed on the plan itself, and used when choosing the continuation.
 
 import { DT, BOND_SPEED } from '../../sim/constants';
 import type { Tank, World } from '../../sim/types';
 import { v, type Vec2 } from '../../sim/vec';
 import {
-  BulletTracks, COLORS, DANGER_RADIUS, GunTracks, Path, TOUCH_RADIUS, arrow, evalPath, pathEval,
-  pathVsMover, riskColor,
+  AimTracker, BulletTracks, COLORS, DANGER_RADIUS, GunTracks, Path, TOUCH_RADIUS, arrow, evalPath, pathEval,
+  PhantomShots, pathVsMover, riskColor, wallCrowding,
 } from './common';
 import type { DodgeStrategy } from './types';
 
@@ -53,6 +66,10 @@ const MAX_CAND = 64;
 const CONT_BUDGET = 20; // candidates refined with two-segment plans when nothing is safe
 const CONT_BUDGET_SAFE = 6; // ...and when some straight line is already safe
 const COMFORT_GAP = 30; // we like bullets to pass at least this far (edge to edge)
+const LATENT_W = 8; // being inside a gun's DANGER_RADIUS when it can fire (cost grows as k², k = depth)
+const PHANTOM_W = 40; // weight of one phantom shot passed at gap 0 (cost grows as k², see common.ts)
+const ROOM_MARGIN = 100; // a plan ending closer than this to a wall (edge to edge)...
+const ROOM_W = 3; // ...costs up to this much per wall (a corner counts twice)
 
 /** Cost of a plan's bullet outcome. Any hit dwarfs every other term. */
 function bulletCost(tHit: number, risk: number): number {
@@ -69,6 +86,7 @@ export class SamplingStrategy implements DodgeStrategy {
 
   private bullets = new BulletTracks();
   private guns = new GunTracks();
+  private aim = new AimTracker();
   private path = new Path();
   private path2 = new Path();
   private pos = { x: 0, y: 0 };
@@ -80,10 +98,13 @@ export class SamplingStrategy implements DodgeStrategy {
   private cHit = new Float64Array(MAX_CAND);
   private cRisk = new Float64Array(MAX_CAND);
   private cSoft = new Float64Array(MAX_CAND);
+  private cPlan = new Float64Array(MAX_CAND); // plan costs (phantom shots + room) of the candidate's best plan
+  private phantoms = new PhantomShots();
   private cCost = new Float64Array(MAX_CAND);
   private cTs = new Float64Array(MAX_CAND); // switch time of best continuation (0 = none)
   private cV2x = new Float64Array(MAX_CAND);
   private cV2y = new Float64Array(MAX_CAND);
+  private cKey = new Float64Array(MAX_CAND); // sort key for the continuation budget
   private order = new Int32Array(MAX_CAND);
   private chosen = 0;
   private lastVx = 0;
@@ -103,9 +124,11 @@ export class SamplingStrategy implements DodgeStrategy {
     const bt = this.bullets, guns = this.guns, path = this.path;
     bt.update(world, self, HORIZON);
     guns.update(world, self);
+    this.aim.update(world, self);
     this.buildCandidates(world, preferred);
 
     const px = self.pos.x, py = self.pos.y;
+    this.phantoms.build(world, guns, this.aim, HORIZON);
     let anyHit = false;
     for (let c = 0; c < this.n; c++) {
       const vx = this.cvx[c], vy = this.cvy[c];
@@ -125,7 +148,7 @@ export class SamplingStrategy implements DodgeStrategy {
         const r = guns.ready[i];
         if (r < HORIZON) {
           const d = pathVsMover(path, guns.x[i], guns.y[i], guns.vx[i], guns.vy[i], r, Math.min(HORIZON, r + 0.4));
-          if (d < DANGER_RADIUS) { const k = (DANGER_RADIUS - d) / DANGER_RADIUS; soft += 8 * k * k; }
+          if (d < DANGER_RADIUS) { const k = (DANGER_RADIUS - d) / DANGER_RADIUS; soft += LATENT_W * k * k; }
         }
         // Bodies: getting shoved changes our path in ways we don't model; avoid contact.
         const dt = pathVsMover(path, guns.x[i], guns.y[i], guns.vx[i], guns.vy[i], 0, 0.5);
@@ -133,6 +156,7 @@ export class SamplingStrategy implements DodgeStrategy {
         if (dt < touch) soft += 3 * (touch - dt) / touch;
       }
       this.cSoft[c] = soft;
+      this.cPlan[c] = this.planCost(world, path, HORIZON, null);
     }
 
     // Re-evaluate the plan we're following, with its exact remaining switch time.
@@ -153,12 +177,13 @@ export class SamplingStrategy implements DodgeStrategy {
         else nSafe++;
       }
       const budget = nSafe > 0 ? CONT_BUDGET_SAFE : CONT_BUDGET;
-      const key = nSafe > 0 ? this.cSoft : this.cHit;
-      const sign = nSafe > 0 ? 1 : -1; // ascending soft cost, or descending hit time
+      // ascending soft + plan cost, or descending hit time
+      const key = this.cKey;
+      for (let c = 0; c < this.n; c++) key[c] = nSafe > 0 ? this.cSoft[c] + this.cPlan[c] : -this.cHit[c];
       for (let k = 0; k < nHit && k < budget; k++) {
         // partial selection sort: bring the k-th best to position k
         let bi = k;
-        for (let j = k + 1; j < nHit; j++) if (sign * key[this.order[j]] < sign * key[this.order[bi]]) bi = j;
+        for (let j = k + 1; j < nHit; j++) if (key[this.order[j]] < key[this.order[bi]]) bi = j;
         const tmp = this.order[k]; this.order[k] = this.order[bi]; this.order[bi] = tmp;
         this.improveWithContinuation(world, self, this.order[k]);
       }
@@ -166,7 +191,7 @@ export class SamplingStrategy implements DodgeStrategy {
 
     let best = 0, bestCost = Infinity;
     for (let c = 0; c < this.n; c++) {
-      const cost = bulletCost(this.cHit[c], this.cRisk[c]) + this.cSoft[c];
+      const cost = bulletCost(this.cHit[c], this.cRisk[c]) + this.cSoft[c] + this.cPlan[c];
       this.cCost[c] = cost;
       if (cost < bestCost) { bestCost = cost; best = c; }
     }
@@ -216,11 +241,14 @@ export class SamplingStrategy implements DodgeStrategy {
     if (tHit0 <= SWITCH_TIMES[0]) return; // hit before we could even switch: hopeless
     path.clear();
     path.extend(world, self.pos.x, self.pos.y, this.cvx[c], this.cvy[c], 0, HORIZON);
-    let bestCost = bulletCost(tHit0, this.cRisk[c]);
-    let bestHit = tHit0, bestRisk = this.cRisk[c];
+    let bestCost = bulletCost(tHit0, this.cRisk[c]) + this.cPlan[c];
+    let bestHit = tHit0, bestRisk = this.cRisk[c], bestPlan = this.cPlan[c];
     for (const ts of SWITCH_TIMES) {
       if (ts >= tHit0 - 0.02) break;
       evalPath(path, bt, 0, ts);
+      // cHit[c] may already describe a better PLAN for this candidate (the carried one, see
+      // tryPlan), so the straight first leg itself must be checked up to the switch.
+      if (pathEval.tHit < ts) break;
       const risk1 = pathEval.risk;
       path.at(ts, pos);
       for (let k = 0; k <= CONT_DIRS; k++) {
@@ -234,16 +262,20 @@ export class SamplingStrategy implements DodgeStrategy {
         evalPath(path2, bt, ts, HORIZON);
         const hit = pathEval.tHit;
         const risk = Math.min(risk1, pathEval.risk);
-        const cost = bulletCost(hit, risk);
+        let cost = bulletCost(hit, risk);
+        if (cost >= bestCost) continue;
+        const ph = this.planCost(world, path, ts, path2);
+        cost += ph;
         if (cost < bestCost) {
-          bestCost = cost; bestHit = hit; bestRisk = risk;
+          bestCost = cost; bestHit = hit; bestRisk = risk; bestPlan = ph;
           this.cTs[c] = ts; this.cV2x[c] = vx; this.cV2y[c] = vy;
         }
       }
-      if (bestHit >= HORIZON && bestRisk >= COMFORT_GAP) break; // can't do better
+      if (bestHit >= HORIZON && bestRisk >= COMFORT_GAP && bestPlan < 0.05) break; // nothing left to gain
     }
     this.cHit[c] = bestHit;
     this.cRisk[c] = bestRisk;
+    this.cPlan[c] = bestPlan;
   }
 
   /** Evaluate "candidate c until ts, then (vx,vy)"; keep it if it beats c's current outcome. */
@@ -260,10 +292,19 @@ export class SamplingStrategy implements DodgeStrategy {
     path2.extend(world, pos.x, pos.y, vx, vy, ts, HORIZON);
     evalPath(path2, bt, ts, HORIZON);
     const hit = pathEval.tHit, risk = Math.min(risk1, pathEval.risk);
-    if (bulletCost(hit, risk) < bulletCost(this.cHit[c], this.cRisk[c])) {
-      this.cHit[c] = hit; this.cRisk[c] = risk;
+    const ph = this.planCost(world, path, ts, path2);
+    if (bulletCost(hit, risk) + ph < bulletCost(this.cHit[c], this.cRisk[c]) + this.cPlan[c]) {
+      this.cHit[c] = hit; this.cRisk[c] = risk; this.cPlan[c] = ph;
       this.cTs[c] = ts; this.cV2x[c] = vx; this.cV2y[c] = vy;
     }
+  }
+
+  /** Costs that depend on the whole plan, not just its first move: phantom shots and room at the end. */
+  private planCost(world: World, p1: Path, ts: number, p2: Path | null): number {
+    let c = this.phantoms.n > 0 ? PHANTOM_W * this.phantoms.cost(this.guns, p1, ts, p2, HORIZON) : 0;
+    const ex = p2 ? p2.endX : p1.endX, ey = p2 ? p2.endY : p1.endY;
+    c += ROOM_W * wallCrowding(world, ex, ey, ROOM_MARGIN);
+    return c;
   }
 
   debugDraw(ctx: CanvasRenderingContext2D, _world: World, self: Tank): void {

@@ -319,6 +319,188 @@ export function pathVsMover(path: Path, mx: number, my: number, mvx: number, mvy
   return Math.sqrt(best);
 }
 
+// ─────────────────────────── bullets not fired yet ───────────────────────────
+//
+// Bullets in flight are an exact future, but over a 1 s lookahead each gun fires about
+// three MORE times, and those shots don't exist yet. A plan that threads today's bullets
+// can be doomed by tomorrow's. So we imagine them: "phantom" bullets.
+//
+// When does a gun fire? Watching the guns shows they fire about as soon as they can, so a
+// gun with `ready` seconds to go fires in step n = max(1, ceil(ready/DT)) (the sim lowers
+// the cooldown at the start of a step and fires if it reached 0), aiming with the world it
+// SAW, one tick earlier. Where does it aim? That differs per gun, and Bond learns it by
+// watching (AimTracker below). Guns that lead their shots aim at an intercept that any
+// straight-line plan runs into, so imagining their shots can't rank plans; Bond's answer to
+// them is distance (DANGER_RADIUS) and re-planning once the bullet is visible. Guns that aim
+// straight at Bond's CURRENT spot are different: the plan decides where that spot is when
+// they pull the trigger, so some plans dodge their next shots in advance and others walk
+// right into them. Standing still or zig-zagging in place is the worst: every gun converges
+// on one point. Moving steadily across their lines of fire leaves all their shots behind.
+//
+// PhantomShots lists those future shots for one tick: per direct-aiming gun, its next shots
+// within the horizon, spaced by the fire cooldown. A plan's phantom cost aims each one at
+// where the plan puts Bond at its aim time, and charges for passing close to it.
+
+/**
+ * Learns, by watching, HOW each gun aims. Every bullet that appeared in the last step was
+ * aimed one tick earlier, using the world as it was then; we remember that world (Bond's
+ * position and velocity, every gun's position), so we can ask: did this shot point at where
+ * Bond WAS ("direct"), or at where he was GOING ("lead": the intercept for his velocity then)?
+ * A running average of each error, per gun, tells them apart within a few shots. A spectator
+ * could do the same; it doesn't look inside anyone's code.
+ */
+export class AimTracker {
+  private errDirect = new Map<number, number>(); // running mean of |angle error|, radians
+  private errLead = new Map<number, number>();
+  private gunX = new Map<number, number>();
+  private gunY = new Map<number, number>();
+  private bx = 0; private by = 0; private bvx = 0; private bvy = 0;
+  private lastTick = -2;
+
+  update(world: World, bond: Tank): void {
+    if (world.tick === this.lastTick + 1) {
+      for (const b of world.bullets) {
+        if (b.owner === bond.id || Math.abs(b.bornAt - world.time) > 1e-9) continue; // only brand-new bullets
+        const gx = this.gunX.get(b.owner), gy = this.gunY.get(b.owner);
+        if (gx === undefined || gy === undefined) continue;
+        const ang = Math.atan2(b.vel.y, b.vel.x);
+        const rx = this.bx - gx, ry = this.by - gy;
+        const aD = Math.atan2(ry, rx);
+        // Intercept: smallest t > 0 with |r + v·t| = BULLET_SPEED·t.
+        const vx = this.bvx, vy = this.bvy;
+        const a = vx * vx + vy * vy - BULLET_SPEED * BULLET_SPEED; // < 0: bullets are faster
+        const bq = 2 * (rx * vx + ry * vy), c = rx * rx + ry * ry;
+        const disc = bq * bq - 4 * a * c;
+        const t = disc >= 0 ? (-bq - Math.sqrt(disc)) / (2 * a) : 0;
+        const aL = Math.atan2(ry + vy * t, rx + vx * t);
+        // A shot only tells the two apart if they disagree (not when Bond stood still or
+        // moved straight toward/away from the gun): skip it otherwise.
+        if (Math.abs(angleBetween(aD, aL)) < AIM_MIN_SPLIT) continue;
+        const eD = Math.abs(angleBetween(ang, aD)), eL = Math.abs(angleBetween(ang, aL));
+        const k = AIM_LEARN;
+        const pd = this.errDirect.get(b.owner), pl = this.errLead.get(b.owner);
+        this.errDirect.set(b.owner, pd === undefined ? eD : pd + (eD - pd) * k);
+        this.errLead.set(b.owner, pl === undefined ? eL : pl + (eL - pl) * k);
+      }
+    }
+    this.lastTick = world.tick;
+    this.bx = bond.pos.x; this.by = bond.pos.y; this.bvx = bond.vel.x; this.bvy = bond.vel.y;
+    for (const t of world.tanks) { this.gunX.set(t.id, t.pos.x); this.gunY.set(t.id, t.pos.y); }
+  }
+
+  /**
+   * 0..1: how well "aims straight at Bond's current spot" explains this gun's shots.
+   * Two conditions. Clearly better than leading: the direct error must be well under the
+   * lead error (a gun that leads, or follows some other plan, scores ~0 even if its shots
+   * land near Bond's spot now and then). And precise: 1 for a perfect direct aimer, about
+   * 1/3 for one with ~8° of scatter. Until a gun has shown how it aims, assume it might aim
+   * at Bond (AIM_PRIOR): the opening volleys of a match are when it matters most.
+   */
+  directness(id: number): number {
+    const d = this.errDirect.get(id), l = this.errLead.get(id);
+    if (d === undefined || l === undefined) return AIM_PRIOR;
+    const ratio = d / Math.max(l, 1e-6);
+    const clear = (AIM_RATIO_MAX - ratio) / (AIM_RATIO_MAX - AIM_RATIO_FULL);
+    if (clear <= 0) return 0;
+    const q = d / AIM_SCATTER;
+    return (clear < 1 ? clear : 1) / (1 + q * q);
+  }
+}
+/** Weight of the newest shot in the running aim-error averages. */
+const AIM_LEARN = 0.1;
+/** Shots where direct and lead aim differ by less than this (radians, ≈ 3°) teach nothing. */
+const AIM_MIN_SPLIT = 0.05;
+/** Directness of a gun not yet seen firing an informative shot. */
+const AIM_PRIOR = 0.3;
+/** direct error / lead error: below FULL the gun is a direct aimer, above MAX it isn't. */
+const AIM_RATIO_FULL = 0.55;
+const AIM_RATIO_MAX = 0.7;
+/** Mean aim error (radians, ≈ 6°) at which a direct aimer counts half. */
+const AIM_SCATTER = 0.1;
+
+function angleBetween(a: number, b: number): number {
+  const d = a - b;
+  return Math.atan2(Math.sin(d), Math.cos(d));
+}
+
+/** Comfort gap (edge to edge) we'd like between Bond and every phantom shot. */
+const PHANTOM_GAP = 35;
+/** Later shots are less certain (the gun may move, wait, or retarget): weight e^(−t/τ). */
+const PHANTOM_TAU = 0.6;
+const MAX_PHANTOMS = 64;
+
+/** The next shots of every direct-aiming gun (see the section header). */
+export class PhantomShots {
+  n = 0;
+  private gun = new Int32Array(MAX_PHANTOMS); // index into the GunTracks
+  private tAim = new Float64Array(MAX_PHANTOMS);
+  private w = new Float64Array(MAX_PHANTOMS); // directness · time decay
+  private p = { x: 0, y: 0 };
+
+  build(world: World, guns: GunTracks, aim: AimTracker, horizon: number): void {
+    const cooldown = Math.max(world.config.fireCooldown, DT);
+    let n = 0;
+    for (let i = 0; i < guns.n; i++) {
+      const d = aim.directness(guns.id[i]);
+      if (d < 0.01) continue;
+      // fires in step max(1, ceil(ready/DT)), aiming with what it saw one tick earlier
+      const first = Math.max(1, Math.ceil(guns.ready[i] / DT - 1e-6));
+      for (let t = (first - 1) * DT; t < horizon - 0.1 && n < MAX_PHANTOMS; t += cooldown) {
+        this.gun[n] = i; this.tAim[n] = t; this.w[n] = d * Math.exp(-t / PHANTOM_TAU); n++;
+      }
+    }
+    this.n = n;
+  }
+
+  /**
+   * Phantom cost of a plan: `p1` until ts, then `p2` (null: `p1` all the way to tTo).
+   * Each shot is aimed at where THIS plan puts Bond when the gun pulls the trigger; passing
+   * it closer than PHANTOM_GAP costs w·k², k = shortfall / PHANTOM_GAP (k > 1 means a hit).
+   */
+  cost(guns: GunTracks, p1: Path, ts: number, p2: Path | null, tTo: number): number {
+    let cost = 0;
+    const p = this.p;
+    for (let s = 0; s < this.n; s++) {
+      const i = this.gun[s], tA = this.tAim[s];
+      (p2 && tA >= ts ? p2 : p1).at(tA, p);
+      // The shot: from where the gun is when it fires (one tick after aiming), toward p.
+      const sx = guns.x[i] + guns.vx[i] * (tA + DT), sy = guns.y[i] + guns.vy[i] * (tA + DT);
+      let dx = p.x - sx, dy = p.y - sy;
+      const L = Math.hypot(dx, dy);
+      if (L < 1e-6) { cost += this.w[s]; continue; }
+      dx /= L; dy /= L;
+      const ux = dx * BULLET_SPEED, uy = dy * BULLET_SPEED;
+      // bullet(t) = muzzle + u·(t − tA) = (muzzle − u·tA) + u·t: a constant-velocity mover
+      const mx = sx + dx * BARREL_LENGTH - ux * tA, my = sy + dy * BARREL_LENGTH - uy * tA;
+      let d = tA < ts ? pathVsMover(p1, mx, my, ux, uy, tA, p2 ? ts : tTo) : Infinity;
+      if (p2) { const d2 = pathVsMover(p2, mx, my, ux, uy, Math.max(tA, ts), tTo); if (d2 < d) d = d2; }
+      const gap = d - HIT_RADIUS;
+      if (gap < PHANTOM_GAP) { const k = (PHANTOM_GAP - Math.max(gap, -10)) / PHANTOM_GAP; cost += this.w[s] * k * k; }
+    }
+    return cost;
+  }
+}
+
+// ─────────────────────────── room to move ───────────────────────────
+
+/**
+ * How cramped is the spot (x, y)? Σ over walls of k², k = how far inside `margin` (edge to
+ * edge) Bond would be: 0 in the open, up to 1 against a wall, up to 2 in a corner. Against a
+ * wall half the sidesteps are gone, in a corner three quarters; a dodge that ends there
+ * leaves Bond nothing for the next volley. (Replays: dodge after dodge pushed away from the
+ * guns, until Bond was pinned in a corner and the next volley was undodgeable.)
+ */
+export function wallCrowding(world: World, x: number, y: number, margin: number): number {
+  let c = 0;
+  for (const w of world.arena.walls) {
+    const cx = x < w.x ? w.x : x > w.x + w.w ? w.x + w.w : x;
+    const cy = y < w.y ? w.y : y > w.y + w.h ? w.y + w.h : y;
+    const d = Math.hypot(x - cx, y - cy) - TANK_RADIUS;
+    if (d < margin) { const k = (margin - (d > 0 ? d : 0)) / margin; c += k * k; }
+  }
+  return c;
+}
+
 // ─────────────────────────── drawing helpers ───────────────────────────
 
 export const COLORS = {

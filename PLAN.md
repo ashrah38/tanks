@@ -23,4 +23,4 @@ is never hit. The game tracks the futility: shots fired, near misses, closest ca
 - `src/ai/bond/` — strategic layer + dodge strategies.
 - `src/ai/shooter/` — shooter brains.
 - `src/render/`, `src/ui/`, `src/main.ts` — canvas rendering, effects, HUD, settings.
-- `scripts/bond-bench.ts` — headless stress test: does Bond ever get hit?
+- `scripts/gauntlet/` — Bond's regression suite: frozen opponents x scenarios x seeds, compared to a saved baseline (`make gauntlet`).

@@ -14,6 +14,7 @@ import { addTank, createWorld, getBond, removeTank, step } from './sim/world';
 export interface GameSettings {
   bondStrategy: string;
   shooterDifficulty: ShooterDifficulty;
+  /** The player's chosen count. A difficulty with a lockedCount overrides it (see activeShooterCount). */
   shooterCount: number;
   fireCooldown: number;
   withPlayer: boolean;
@@ -57,13 +58,26 @@ export class Game {
       p.aim = -Math.PI / 2;
       this.controllers.set(p.id, new KeyboardMouseController(this.input));
     }
-    for (let i = 0; i < this.settings.shooterCount; i++) this.addShooter();
+    for (let i = 0; i < this.activeShooterCount; i++) this.addShooter();
+  }
+
+  /** How many shooters are actually in the arena: the difficulty's lock, else the player's choice. */
+  get activeShooterCount(): number {
+    return this.difficultyInfo.lockedCount ?? this.settings.shooterCount;
+  }
+
+  private get difficultyInfo() {
+    return SHOOTER_DIFFICULTIES.find((d) => d.id === this.settings.shooterDifficulty) ?? SHOOTER_DIFFICULTIES[0];
   }
 
   // ---------- settings ----------
   setShooterCount(n: number): void {
-    n = Math.max(0, Math.min(MAX_SHOOTERS, Math.round(n)));
-    this.settings.shooterCount = n;
+    this.settings.shooterCount = Math.max(0, Math.min(MAX_SHOOTERS, Math.round(n)));
+    this.syncShooterCount();
+  }
+
+  private syncShooterCount(): void {
+    const n = this.activeShooterCount;
     let shooters = this.world.tanks.filter((t) => t.kind === 'shooter');
     while (shooters.length < n) { this.addShooter(); shooters = this.world.tanks.filter((t) => t.kind === 'shooter'); }
     while (shooters.length > n) {
@@ -75,6 +89,7 @@ export class Game {
 
   setShooterDifficulty(d: ShooterDifficulty): void {
     this.settings.shooterDifficulty = d;
+    this.syncShooterCount();
     for (const t of this.world.tanks) if (t.kind === 'shooter') this.controllers.set(t.id, this.makeShooterController());
   }
 
@@ -134,8 +149,7 @@ export class Game {
   }
 
   private makeShooterController(): Controller {
-    const info = SHOOTER_DIFFICULTIES.find((d) => d.id === this.settings.shooterDifficulty) ?? SHOOTER_DIFFICULTIES[0];
-    return info.create();
+    return this.difficultyInfo.create();
   }
 
   private makeBondController(): BondController {

@@ -8,8 +8,9 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "bench:bond": "tsx scripts/bond-bench.ts",
-    "typecheck": "tsc --noEmit"
+    "hunt": "tsx scripts/hunt.ts",
+    "typecheck": "tsc --noEmit",
+    "gauntlet": "tsx scripts/gauntlet/index.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

@@ -418,6 +418,10 @@ kbd {
 .slider:focus-visible { outline: none; }
 .slider:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--focus); outline-offset: 2px; }
 .slider:focus-visible::-moz-range-thumb { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Locked by the difficulty (Hunter is always a pair): visibly inert. */
+.slider:disabled { cursor: not-allowed; opacity: 0.45; }
+.slider:disabled:active::-webkit-slider-thumb { transform: none; }
+.field-slider .desc { margin-top: 6px; }
 
 /* Switch */
 .switch {

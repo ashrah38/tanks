@@ -115,16 +115,31 @@ export class Hud {
     const describeDiff = (id: string) => {
       diffDesc.textContent = sentence(SHOOTER_DIFFICULTIES.find((d) => d.id === id)?.description);
     };
+    // Shooter count. Some difficulties (Hunter) field a fixed team: the slider locks to that
+    // number, and the player's own choice comes back when they switch away.
+    let chosenCount = p.shooterCount;
+    const countValue = h('span', { class: 'value num' });
+    const countNote = h('p', { class: 'desc', hidden: true });
+    const showCount = (n: number) => (countValue.textContent = String(n));
+    const count = slider('shooters', chosenCount, 0, MAX_SHOOTERS, 1, (n) => { chosenCount = n; showCount(n); a.setShooterCount(n); });
+    const lockCount = (id: string) => {
+      const info = SHOOTER_DIFFICULTIES.find((d) => d.id === id);
+      const locked = info?.lockedCount;
+      const n = locked ?? chosenCount;
+      count.set(n);
+      showCount(n);
+      count.el.disabled = locked !== undefined;
+      countNote.hidden = locked === undefined;
+      countNote.textContent = locked !== undefined ? `${info!.label} always comes as a team of ${locked}.` : '';
+    };
+
     const diff = segmented('Shooter difficulty', SHOOTER_DIFFICULTIES.map((d) => ({ value: d.id, label: d.label })), p.shooterDifficulty, (d) => {
       describeDiff(d);
+      lockCount(d);
       a.setDifficulty(d);
     });
     describeDiff(p.shooterDifficulty);
-
-    const countValue = h('span', { class: 'value num' });
-    const showCount = (n: number) => (countValue.textContent = String(n));
-    showCount(p.shooterCount);
-    const count = slider('shooters', p.shooterCount, 0, MAX_SHOOTERS, 1, (n) => { showCount(n); a.setShooterCount(n); });
+    lockCount(p.shooterDifficulty);
 
     this.debugSwitch = toggle('debug-label', p.debug, (on) => a.setDebug(on));
 
@@ -144,6 +159,7 @@ export class Hud {
         h('div', { class: 'row-inline' }, h('label', { class: 'row-label', for: 'shooters', text: 'Shooters' }), countValue),
         count.el,
         h('div', { class: 'scale', 'aria-hidden': 'true' }, h('span', { text: 'None' }), h('span', { text: `${MAX_SHOOTERS}` })),
+        countNote,
       ),
       h('div', { class: 'row' },
         h('div', {},

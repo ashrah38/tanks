@@ -27,8 +27,8 @@ function play(difficulty: ShooterDifficulty, bondBrain: Controller, seconds: num
 }
 
 describe('shooter registry', () => {
-  it('has dumb, smart and tactical with labels and descriptions', () => {
-    expect(SHOOTER_DIFFICULTIES.map((d) => d.id)).toEqual(['dumb', 'smart', 'tactical']);
+  it('has dumb, smart and hunter with labels and descriptions', () => {
+    expect(SHOOTER_DIFFICULTIES.map((d) => d.id)).toEqual(['dumb', 'smart', 'hunter']);
     for (const d of SHOOTER_DIFFICULTIES) {
       expect(d.label.length).toBeGreaterThan(0);
       expect(d.description.length).toBeGreaterThan(10);
@@ -67,21 +67,17 @@ describe.each(SHOOTER_DIFFICULTIES.map((d) => d.id))('%s shooters (smoke)', (dif
 });
 
 describe('accuracy against a non-dodging Bond', () => {
-  const SECONDS = 60;
-  const hits = (d: ShooterDifficulty, seed: number) => play(d, circling, SECONDS, { seed }).world.stats.bondHits;
-
   for (const seed of [42, 7]) {
-    it(`leading beats direct aim on a circling Bond (seed ${seed})`, () => {
-      const dumb = hits('dumb', seed);
-      const smart = hits('smart', seed);
-      const tactical = hits('tactical', seed);
-      expect(smart).toBeGreaterThan(dumb * 2);
-      expect(tactical).toBeGreaterThan(dumb * 1.3);
+    it(`leading shots hit a circling Bond most of the time (seed ${seed})`, () => {
+      for (const d of ['dumb', 'smart'] as const) {
+        const s = play(d, circling, 60, { seed }).world.stats;
+        expect(s.bondHits / s.shotsByAI).toBeGreaterThan(0.5);
+      }
     });
   }
 
   it('everyone nails a Bond that stands still', () => {
-    for (const d of ['dumb', 'smart', 'tactical'] as const) {
+    for (const d of ['dumb', 'smart', 'hunter'] as const) {
       const s = play(d, standing, 30).world.stats;
       expect(s.bondHits / s.shotsByAI).toBeGreaterThan(0.85);
     }
@@ -89,16 +85,15 @@ describe('accuracy against a non-dodging Bond', () => {
 });
 
 describe('teamwork', () => {
-  it('smart and tactical shooters avoid friendly fire', () => {
-    for (const d of ['smart', 'tactical'] as const) {
-      const ff = play(d, circling, 60).world.stats.friendlyFireKills;
-      const dumbFf = play('dumb', circling, 60).world.stats.friendlyFireKills;
-      expect(ff).toBeLessThan(Math.max(1, dumbFf / 3));
+  it('shooters rarely hit each other: under 1 in 20 shots kills a teammate', () => {
+    for (const d of ['dumb', 'smart', 'hunter'] as const) {
+      const s = play(d, circling, 60).world.stats;
+      expect(s.friendlyFireKills).toBeLessThan(Math.max(1, s.shotsByAI / 20));
     }
   });
 
-  it('tactical shooters spread out around Bond', () => {
-    const game = play('tactical', standing, 15);
+  it('smart shooters spread out around Bond', () => {
+    const game = play('smart', standing, 15);
     const bond = getBond(game.world)!;
     const angles = game.world.tanks
       .filter((t) => t.kind === 'shooter' && t.alive)
@@ -110,13 +105,13 @@ describe('teamwork', () => {
         expect(Math.abs(angleDiff(angles[i], angles[j]))).toBeGreaterThan((80 * Math.PI) / 180);
   });
 
-  it('tactical shooters do not shoot a stationary player', () => {
-    const game = play('tactical', circling, 60, { withPlayer: true });
+  it('smart shooters do not shoot a stationary player', () => {
+    const game = play('smart', circling, 60, { withPlayer: true });
     expect(game.world.stats.playerDeaths).toBe(0);
   });
 
-  it('tactical coordinator fires volleys and reads how predictable Bond is', () => {
-    const calm = play('tactical', standing, 20);
+  it('smart coordinator fires volleys and reads how predictable Bond is', () => {
+    const calm = play('smart', standing, 20);
     const coordCalm = getCoordinator(calm.world);
     expect(coordCalm.volleyCount).toBeGreaterThan(5);
     expect(coordCalm.evasiveness()).toBe(0);
@@ -128,7 +123,34 @@ describe('teamwork', () => {
         return { move: [v(1, 0), v(0, 1), v(-1, 0), v(0, -1)][k], aim: 0, fire: false };
       },
     };
-    const wild = play('tactical', jinking, 20);
+    const wild = play('smart', jinking, 20);
     expect(getCoordinator(wild.world).evasiveness()).toBeGreaterThan(0.5);
+  });
+});
+
+describe('hunter', () => {
+  it('always fields exactly two tanks, and gives the chosen count back afterwards', () => {
+    const game = new Game({ withPlayer: false, shooterDifficulty: 'dumb', shooterCount: 6 }, 5);
+    const shooters = () => game.world.tanks.filter((t) => t.kind === 'shooter').length;
+    expect(shooters()).toBe(6);
+    game.setShooterDifficulty('hunter');
+    expect(shooters()).toBe(2);
+    game.setShooterCount(8); // the slider is locked in the UI; the sim ignores it too
+    expect(shooters()).toBe(2);
+    game.setShooterDifficulty('smart');
+    expect(shooters()).toBe(8);
+    expect(new Game({ withPlayer: false, shooterDifficulty: 'hunter', shooterCount: 0 }, 5).activeShooterCount).toBe(2);
+  });
+
+  it('does not shoot a stationary player', () => {
+    expect(play('hunter', circling, 60, { withPlayer: true }).world.stats.playerDeaths).toBe(0);
+  });
+
+  it('hits the real, dodging Bond', () => {
+    for (const bondStrategy of ['sampling', 'vo']) {
+      const game = new Game({ withPlayer: false, shooterDifficulty: 'hunter', bondStrategy }, 2000);
+      for (let i = 0; i < ticks(30); i++) game.stepOnce();
+      expect(game.world.stats.bondHits).toBeGreaterThan(0);
+    }
   });
 });
